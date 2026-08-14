@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+:root {
+  --color-primary: #2563eb;
+}
+
+/* Utility classes that respect the dynamic primary color, for the main brand touchpoints */
+.bg-primary {
+  background-color: var(--color-primary);
+}
+.text-primary {
+  color: var(--color-primary);
+}
+.border-primary {
+  border-color: var(--color-primary);
+}
+.hover\:bg-primary-dark:hover {
+  filter: brightness(0.88);
+}
+.ring-primary:focus {
+  --tw-ring-color: var(--color-primary);
+}
