@@ -29,3 +29,13 @@ export const getPublicStats = async () => {
   const res = await apiClient.get('/products/stats');
   return res.data;
 };
+
+export const requestStockNotify = async (productId) => {
+  const res = await apiClient.post(`/products/${productId}/notify`);
+  return res.data;
+};
+
+export const cancelStockNotify = async (productId) => {
+  const res = await apiClient.delete(`/products/${productId}/notify`);
+  return res.data;
+};

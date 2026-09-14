@@ -1,83 +1,74 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, CheckCircle2 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import AuthLayout from '../layouts/AuthLayout';
 import { forgotPassword } from '../api/auth';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      await forgotPassword(email);
-      setSubmitted(true);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Something went wrong. Please try again.');
-    } finally {
-      setLoading(false);
-    }
+    setError(''); setLoading(true);
+    try { await forgotPassword(email); setSent(true); }
+    catch (err) { setError(err.response?.data?.message || 'Something went wrong.'); }
+    finally { setLoading(false); }
   };
 
-  if (submitted) {
-    return (
-      <AuthLayout>
-        <div className="text-center">
-          <CheckCircle2 size={40} className="mx-auto text-green-500 mb-4" />
-          <h1 className="text-2xl font-bold text-slate-900">Check your email</h1>
-          <p className="text-slate-500 mt-2">
-            If an account exists for <span className="font-medium text-slate-700">{email}</span>, we've sent a link to reset your password. The link expires in 1 hour.
-          </p>
-          <Link to="/login" className="inline-block mt-6 text-primary font-semibold hover:underline">
-            Back to Log In
-          </Link>
+  if (sent) return (
+    <AuthLayout>
+      <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.22, ease: [0.16,1,0.3,1] }} className="text-center">
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5"
+          style={{ background: 'var(--green-bg)' }}>
+          <CheckCircle2 size={30} style={{ color: 'var(--green)' }} />
         </div>
-      </AuthLayout>
-    );
-  }
+        <h1 className="heading-xl mb-2">Check your inbox</h1>
+        <p className="body-md mb-6">
+          If <strong style={{ color: 'var(--text-1)' }}>{email}</strong> has an account, we've sent a reset link. It expires in 1 hour.
+        </p>
+        <Link to="/login" className="btn btn-primary px-8">Back to Sign In</Link>
+      </motion.div>
+    </AuthLayout>
+  );
 
   return (
     <AuthLayout>
-      <h1 className="text-3xl font-bold text-slate-900">Forgot Password?</h1>
-      <p className="text-slate-500 mt-2 mb-8">Enter your email and we'll send you a reset link.</p>
-
-      {error && <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-600 text-sm">{error}</div>}
-
-      <form onSubmit={handleSubmit} className="space-y-5">
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Email Address</label>
-          <div className="relative">
-            <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-              className="w-full pl-11 pr-4 py-3 rounded-lg bg-slate-100 border border-transparent focus:border-primary focus:bg-white outline-none transition"
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full py-3 rounded-lg bg-primary hover:bg-primary-dark disabled:opacity-50 text-white font-semibold transition"
-        >
-          {loading ? 'Sending…' : 'Send Reset Link'}
-        </button>
-      </form>
-
-      <p className="text-center text-slate-500 mt-8">
-        <Link to="/login" className="text-primary font-semibold hover:underline">
-          Back to Log In
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.16,1,0.3,1] }}>
+        <Link to="/login" className="flex items-center gap-1.5 text-sm mb-7 transition-colors"
+          style={{ color: 'var(--text-3)' }}
+          onMouseEnter={e => e.currentTarget.style.color = 'var(--text-1)'}
+          onMouseLeave={e => e.currentTarget.style.color = 'var(--text-3)'}>
+          <ArrowLeft size={14} /> Back to Sign In
         </Link>
-      </p>
+        <div className="mb-8">
+          <h1 className="display-lg mb-2">Reset your password</h1>
+          <p className="body-md">Enter your email and we'll send you a reset link.</p>
+        </div>
+        {error && (
+          <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl mb-5 text-sm"
+            style={{ background: 'var(--red-bg)', color: 'var(--red)', border: '1px solid rgba(239,68,68,0.2)' }}>
+            <span className="mt-0.5">⚠</span> {error}
+          </div>
+        )}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="form-label">Email address</label>
+            <div className="relative">
+              <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-4)' }} />
+              <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
+                placeholder="name@example.com" className="input-field pl-10" />
+            </div>
+          </div>
+          <button type="submit" disabled={loading} className="btn btn-primary btn-lg w-full">
+            {loading ? 'Sending…' : 'Send Reset Link'}
+          </button>
+        </form>
+      </motion.div>
     </AuthLayout>
   );
 }

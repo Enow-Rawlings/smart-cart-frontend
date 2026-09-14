@@ -1,78 +1,55 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Tag } from 'lucide-react';
 import { getActivePromotions } from '../api/promotions';
 
 export default function PromoBanner() {
-  const [promotions, setPromotions] = useState([]);
-  const [index, setIndex] = useState(0);
+  const [promos, setPromos] = useState([]);
+  const [idx, setIdx] = useState(0);
 
+  useEffect(() => { getActivePromotions().then(d => setPromos(d.promotions)); }, []);
   useEffect(() => {
-    getActivePromotions().then((data) => setPromotions(data.promotions));
-  }, []);
+    if (promos.length <= 1) return;
+    const id = setInterval(() => setIdx(i => (i + 1) % promos.length), 5000);
+    return () => clearInterval(id);
+  }, [promos.length]);
 
-  // auto-rotate if there's more than one live promotion
-  useEffect(() => {
-    if (promotions.length <= 1) return;
-    const interval = setInterval(() => {
-      setIndex((i) => (i + 1) % promotions.length);
-    }, 5000);
-    return () => clearInterval(interval);
-  }, [promotions.length]);
-
-  if (promotions.length === 0) return null;
-
-  const promo = promotions[index];
-  const discountLabel =
-    promo.discountType === 'percentage' ? `${promo.discountValue}% OFF` : `$${promo.discountValue} OFF`;
-  const linkTo = promo.scope === 'category' ? `/shop?category=${promo.category}` : '/shop';
+  if (!promos.length) return null;
+  const p = promos[idx];
+  const label = p.discountType === 'percentage' ? `${p.discountValue}% OFF` : `$${p.discountValue} OFF`;
+  const to = p.scope === 'category' ? `/shop?category=${p.category}` : '/shop';
 
   return (
-    <div className="relative h-48 md:h-56 rounded-2xl overflow-hidden">
+    <div className="relative rounded-2xl overflow-hidden" style={{ height: 180, boxShadow: 'var(--shadow-md)' }}>
       <AnimatePresence mode="wait">
-        <motion.div
-          key={promo._id}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.4 }}
-          className="absolute inset-0"
-        >
-          <img
-            src={promo.bannerImage || 'https://loremflickr.com/1200/400/sale,shopping'}
-            alt=""
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-900/85 via-slate-900/40 to-transparent" />
-          <div className="absolute inset-0 flex flex-col justify-center px-6 md:px-10">
-            <span className="inline-block w-fit bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full mb-3">
-              {discountLabel}
-            </span>
-            <h3 className="text-2xl md:text-3xl font-bold text-white max-w-md">{promo.title}</h3>
-            {promo.description && (
-              <p className="text-slate-200 text-sm mt-2 max-w-sm">{promo.description}</p>
-            )}
-            <Link
-              to={linkTo}
-              className="inline-flex items-center gap-2 mt-5 w-fit px-5 py-2.5 rounded-lg bg-white text-slate-900 font-semibold text-sm hover:bg-slate-100 transition"
-            >
-              Shop the Sale
-              <ArrowRight size={15} />
+        <motion.div key={p._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}
+          className="absolute inset-0">
+          {p.bannerImage
+            ? <img src={p.bannerImage} alt="" className="w-full h-full object-cover" />
+            : <div className="w-full h-full" style={{ background: 'linear-gradient(135deg, var(--c-primary-h), var(--c-primary-l))' }} />
+          }
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(26,40,36,0.82) 0%, rgba(26,40,36,0.3) 60%, transparent 100%)' }} />
+          <div className="absolute inset-0 flex flex-col justify-center px-6">
+            <span className="badge badge-accent mb-3 w-fit"><Tag size={10} /> {label}</span>
+            <h3 className="font-bold text-white text-xl max-w-xs">{p.title}</h3>
+            {p.description && <p className="text-sm mt-1 max-w-xs" style={{ color: 'rgba(255,255,255,0.65)' }}>{p.description}</p>}
+            <Link to={to}
+              className="btn btn-sm gap-2 mt-4 w-fit rounded-xl"
+              style={{ background: 'var(--c-surface)', color: 'var(--c-primary)' }}
+              onMouseEnter={e => e.currentTarget.style.background = 'var(--c-primary-bg)'}
+              onMouseLeave={e => e.currentTarget.style.background = 'var(--c-surface)'}>
+              Shop the Sale <ArrowRight size={13} />
             </Link>
           </div>
         </motion.div>
       </AnimatePresence>
-
-      {promotions.length > 1 && (
-        <div className="absolute bottom-4 right-4 flex gap-1.5">
-          {promotions.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setIndex(i)}
-              className={`w-1.5 h-1.5 rounded-full transition ${i === index ? 'bg-white w-4' : 'bg-white/40'}`}
-              aria-label={`Show promotion ${i + 1}`}
-            />
+      {promos.length > 1 && (
+        <div className="absolute bottom-3 right-4 flex gap-1.5">
+          {promos.map((_, i) => (
+            <button key={i} onClick={() => setIdx(i)}
+              className="h-1.5 rounded-full transition-all duration-300"
+              style={{ width: i === idx ? 20 : 6, background: i === idx ? '#fff' : 'rgba(255,255,255,0.4)' }} />
           ))}
         </div>
       )}

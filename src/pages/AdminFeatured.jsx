@@ -1,107 +1,100 @@
 import { useState, useEffect } from 'react';
-import { Search, X, GripVertical, Plus, Star, TrendingUp } from 'lucide-react';
+import { Search, X, Plus, Star, TrendingUp, Save } from 'lucide-react';
 import AdminLayout from '../layouts/AdminLayout';
 import { getFeatured, updateFeatured } from '../api/featured';
 import { getProducts } from '../api/products';
 
-function ProductPicker({ label, selected, onChange, icon: Icon }) {
-  const [search, setSearch] = useState('');
+function ProductPicker({ label, icon: Icon, selected, onChange }) {
+  const [search, setSearch]   = useState('');
   const [results, setResults] = useState([]);
-  const [searching, setSearching] = useState(false);
+  const [busy, setBusy]       = useState(false);
 
   useEffect(() => {
-    if (!search) {
-      setResults([]);
-      return;
-    }
-    setSearching(true);
-    const timeout = setTimeout(() => {
-      getProducts({ search, limit: 8 }).then((data) => setResults(data.products)).finally(() => setSearching(false));
-    }, 300); // debounce so we don't search on every keystroke
-    return () => clearTimeout(timeout);
+    if (!search.trim()) { setResults([]); return; }
+    setBusy(true);
+    const t = setTimeout(() => {
+      getProducts({ search: search.trim(), limit: 8 })
+        .then(d => setResults(d.products))
+        .finally(() => setBusy(false));
+    }, 300);
+    return () => clearTimeout(t);
   }, [search]);
 
-  const addProduct = (product) => {
-    if (selected.some((p) => p._id === product._id)) return;
-    onChange([...selected, product]);
-    setSearch('');
-    setResults([]);
-  };
-
-  const removeProduct = (id) => {
-    onChange(selected.filter((p) => p._id !== id));
-  };
-
-  const moveProduct = (index, direction) => {
-    const next = [...selected];
-    const target = index + direction;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    onChange(next);
+  const add    = p => { if (!selected.some(s => s._id === p._id)) onChange([...selected, p]); setSearch(''); setResults([]); };
+  const remove = id => onChange(selected.filter(p => p._id !== id));
+  const move   = (i, dir) => {
+    const a = [...selected], t = i + dir;
+    if (t < 0 || t >= a.length) return;
+    [a[i], a[t]] = [a[t], a[i]]; onChange(a);
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6">
-      <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-1">
-        <Icon size={18} className="text-primary" />
-        {label}
-      </h2>
-      <p className="text-sm text-slate-500 mb-4">
+    <div className="rounded-2xl p-6"
+      style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
+      <div className="flex items-center gap-2 mb-1">
+        <Icon size={16} style={{ color: 'var(--accent)' }} />
+        <h2 className="heading-lg">{label}</h2>
+      </div>
+      <p className="body-sm mb-5">
         {selected.length === 0
-          ? 'No products curated — the storefront will show real trending products automatically.'
-          : `${selected.length} product(s) curated, shown in this order.`}
+          ? 'No products curated — storefront falls back to popularity ranking.'
+          : `${selected.length} product(s) curated.`}
       </p>
 
-      {/* Selected products, reorderable */}
+      {/* Selected list */}
       <div className="space-y-2 mb-4">
         {selected.map((p, i) => (
-          <div key={p._id} className="flex items-center gap-3 bg-slate-50 rounded-lg p-2.5">
-            <GripVertical size={14} className="text-slate-300" />
-            <div className="w-10 h-10 rounded-lg bg-slate-200 overflow-hidden shrink-0">
+          <div key={p._id} className="flex items-center gap-3 p-3 rounded-xl"
+            style={{ background: 'var(--surface-3)' }}>
+            <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0" style={{ background: 'var(--surface-2)' }}>
               {p.images?.[0] && <img src={p.images[0]} alt="" className="w-full h-full object-cover" />}
             </div>
-            <span className="flex-1 text-sm font-medium text-slate-800 truncate">{p.name}</span>
-            <button type="button" onClick={() => moveProduct(i, -1)} disabled={i === 0} className="text-xs text-slate-400 hover:text-primary disabled:opacity-30 px-1">▲</button>
-            <button type="button" onClick={() => moveProduct(i, 1)} disabled={i === selected.length - 1} className="text-xs text-slate-400 hover:text-primary disabled:opacity-30 px-1">▼</button>
-            <button type="button" onClick={() => removeProduct(p._id)} className="text-red-400 hover:text-red-600 p-1">
-              <X size={14} />
+            <span className="flex-1 text-sm font-medium truncate" style={{ color: 'var(--text-1)' }}>{p.name}</span>
+            <div className="flex gap-0.5 shrink-0">
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0}
+                className="btn btn-ghost btn-icon-sm text-xs disabled:opacity-30"
+                style={{ fontSize: 12 }}>▲</button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === selected.length - 1}
+                className="btn btn-ghost btn-icon-sm text-xs disabled:opacity-30"
+                style={{ fontSize: 12 }}>▼</button>
+            </div>
+            <button type="button" onClick={() => remove(p._id)}
+              className="btn btn-ghost btn-icon-sm shrink-0"
+              style={{ color: 'var(--red)' }}>
+              <X size={13} />
             </button>
           </div>
         ))}
       </div>
 
-      {/* Search to add */}
+      {/* Search */}
       <div className="relative">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+        <Search size={13} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          style={{ color: 'var(--text-4)' }} />
+        <input type="text" value={search} onChange={e => setSearch(e.target.value)}
           placeholder="Search products to add…"
-          className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-100 text-sm outline-none focus:ring-2 ring-primary"
-        />
+          className="input-field pl-10 py-2.5 text-sm rounded-xl" />
         {search && (
-          <div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-lg border border-slate-200 shadow-lg max-h-56 overflow-y-auto z-10">
-            {searching ? (
-              <p className="p-3 text-sm text-slate-400">Searching…</p>
-            ) : results.length === 0 ? (
-              <p className="p-3 text-sm text-slate-400">No matches.</p>
-            ) : (
-              results.map((p) => (
-                <button
-                  key={p._id}
-                  type="button"
-                  onClick={() => addProduct(p)}
-                  className="w-full flex items-center gap-3 p-2.5 hover:bg-slate-50 text-left transition"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 overflow-hidden shrink-0">
-                    {p.images?.[0] && <img src={p.images[0]} alt="" className="w-full h-full object-cover" />}
-                  </div>
-                  <span className="text-sm text-slate-700 truncate flex-1">{p.name}</span>
-                  <Plus size={14} className="text-primary shrink-0" />
-                </button>
-              ))
-            )}
+          <div className="absolute left-0 right-0 top-full mt-1 rounded-xl overflow-hidden z-10"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-xl)', maxHeight: 220, overflowY: 'auto' }}>
+            {busy
+              ? <p className="p-3 text-sm" style={{ color: 'var(--text-4)' }}>Searching…</p>
+              : results.length === 0
+                ? <p className="p-3 text-sm" style={{ color: 'var(--text-4)' }}>No matches found.</p>
+                : results.map(p => (
+                    <button key={p._id} type="button" onClick={() => add(p)}
+                      className="w-full flex items-center gap-3 p-3 text-left transition-colors"
+                      style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
+                      onMouseEnter={e => e.currentTarget.style.background = 'var(--surface-3)'}
+                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                      <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0" style={{ background: 'var(--surface-3)' }}>
+                        {p.images?.[0] && <img src={p.images[0]} alt="" className="w-full h-full object-cover" />}
+                      </div>
+                      <span className="text-sm flex-1 truncate" style={{ color: 'var(--text-1)' }}>{p.name}</span>
+                      <Plus size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                    </button>
+                  ))
+            }
           </div>
         )}
       </div>
@@ -110,59 +103,48 @@ function ProductPicker({ label, selected, onChange, icon: Icon }) {
 }
 
 export default function AdminFeatured() {
-  const [heroProducts, setHeroProducts] = useState([]);
-  const [trendingProducts, setTrendingProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [hero, setHero]         = useState([]);
+  const [trending, setTrending] = useState([]);
+  const [loading, setLoading]   = useState(true);
+  const [saving, setSaving]     = useState(false);
+  const [saved, setSaved]       = useState(false);
 
   useEffect(() => {
-    getFeatured()
-      .then((data) => {
-        setHeroProducts(data.heroIsCurated ? data.heroProducts : []);
-        setTrendingProducts(data.trendingIsCurated ? data.trendingProducts : []);
-      })
-      .finally(() => setLoading(false));
+    getFeatured().then(d => {
+      setHero(d.heroIsCurated ? d.heroProducts : []);
+      setTrending(d.trendingIsCurated ? d.trendingProducts : []);
+    }).finally(() => setLoading(false));
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await updateFeatured(heroProducts.map((p) => p._id), trendingProducts.map((p) => p._id));
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } finally {
-      setSaving(false);
-    }
+      await updateFeatured(hero.map(p => p._id), trending.map(p => p._id));
+      setSaved(true); setTimeout(() => setSaved(false), 2200);
+    } finally { setSaving(false); }
   };
 
-  if (loading) {
-    return (
-      <AdminLayout>
-        <p className="text-center text-slate-400 py-20">Loading…</p>
-      </AdminLayout>
-    );
-  }
+  if (loading) return (
+    <AdminLayout>
+      <div className="page-container py-20 text-center body-sm" style={{ color: 'var(--text-4)' }}>Loading…</div>
+    </AdminLayout>
+  );
 
   return (
     <AdminLayout>
-      <div className="max-w-3xl mx-auto px-6 py-8">
-        <h1 className="text-3xl font-bold text-slate-900">Featured Selection</h1>
-        <p className="text-slate-500 mt-1 mb-8">
-          Hand-pick what appears in the landing page hero carousel and Trending Now section. Leave empty to fall back to real popularity-based ranking.
+      <div className="page-container py-8 max-w-3xl">
+        <h1 className="display-lg mb-1">Featured Selection</h1>
+        <p className="body-md mb-8">
+          Hand-pick the hero carousel and Trending Now section. Leave empty to fall back to popularity ranking.
         </p>
-
-        <div className="space-y-6">
-          <ProductPicker label="Hero Carousel (max 3 recommended)" selected={heroProducts} onChange={setHeroProducts} icon={Star} />
-          <ProductPicker label="Trending Now Section" selected={trendingProducts} onChange={setTrendingProducts} icon={TrendingUp} />
+        <div className="space-y-5">
+          <ProductPicker label="Hero Carousel" icon={Star} selected={hero} onChange={setHero} />
+          <ProductPicker label="Trending Now" icon={TrendingUp} selected={trending} onChange={setTrending} />
         </div>
-
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="w-full mt-6 py-3 rounded-full bg-primary hover:bg-primary-dark disabled:opacity-50 text-white font-semibold transition"
-        >
-          {saved ? 'Saved!' : saving ? 'Saving…' : 'Save Featured Selection'}
+        <button onClick={handleSave} disabled={saving}
+          className="btn btn-primary btn-lg w-full rounded-2xl mt-6 gap-2">
+          <Save size={16} />
+          {saved ? '✓ Saved!' : saving ? 'Saving…' : 'Save Featured Selection'}
         </button>
       </div>
     </AdminLayout>

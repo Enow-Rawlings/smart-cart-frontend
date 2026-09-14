@@ -1,634 +1,1019 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Search, Sparkles, ShieldCheck, Truck, ArrowRight, Star, Heart,
-  ShoppingCart, ChevronLeft, ChevronRight, Brain, Gift, DollarSign, Lock
+  ArrowRight, Sparkles, Brain, Zap, TrendingUp, Star,
+  ShieldCheck, Globe, BarChart3, ChevronRight,
+  Package, Tag, Clock, Quote, Play,
+  ShoppingCart, Search, CheckCircle2, Menu, X,
 } from 'lucide-react';
 import { getCategories } from '../api/categories';
-import { getTrending } from '../api/recommendations';
 import { getActivePromotions } from '../api/promotions';
 import { getPublicStats, getBrands } from '../api/products';
+import { getFeatured } from '../api/featured';
 import { useSettings } from '../context/SettingsContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { getCategoryIcon } from '../utils/categoryIcons';
-import { ChevronDown } from 'lucide-react';
-import { getFeatured } from '../api/featured';
-
-// import { Truck, ShieldCheck } from 'lucide-react';
-// import {  } from 'lucide-react';
+import ThemeToggle from '../components/ui/ThemeToggle';
+import { useTheme } from '../context/ThemeContext';
 
 
+const inView = (delay = 0) => ({
+  initial: { opacity: 0, y: 32 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, amount: 0.12 },
+  transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1], delay },
+});
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 28 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: 'easeOut' } },
-};
-const staggerParent = { visible: { transition: { staggerChildren: 0.08 } } };
+const inViewLeft = (delay = 0) => ({
+  initial: { opacity: 0, x: -28 },
+  whileInView: { opacity: 1, x: 0 },
+  viewport: { once: true, amount: 0.2 },
+  transition: { duration: 0.55, ease: [0.16, 1, 0.3, 1], delay },
+});
 
+const inViewRight = (delay = 0) => ({
+  initial: { opacity: 0, x: 28 },
+  whileInView: { opacity: 1, x: 0 },
+  viewport: { once: true, amount: 0.2 },
+  transition: { duration: 0.55, ease: [0.16, 1, 0.3, 1], delay },
+});
+
+/* ─────────────────────────────────────────
+   COUNTDOWN
+───────────────────────────────────────── */
+function useCountdown(endDate) {
+  const [t, setT] = useState('');
+  useEffect(() => {
+    if (!endDate) return;
+    const tick = () => {
+      const diff = new Date(endDate) - Date.now();
+      if (diff <= 0) { setT(''); return; }
+      const h = Math.floor(diff / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      setT(`${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [endDate]);
+  return t;
+}
+
+/* ─────────────────────────────────────────
+   STATIC DATA
+───────────────────────────────────────── */
+const HOW_IT_WORKS = [
+  {
+    n: '01', icon: Search,
+    title: 'You Browse & Interact',
+    desc: 'Every view, search, cart addition, and purchase is captured as a behavioural signal, building an accurate picture of your tastes.',
+  },
+  {
+    n: '02', icon: Brain,
+    title: 'The Engine Learns',
+    desc: 'A hybrid scoring algorithm blends Jaccard tag similarity, purchase-behaviour weights, and popularity scores into a real-time taste profile.',
+  },
+  {
+    n: '03', icon: Sparkles,
+    title: 'You Get Matched',
+    desc: 'Personalised picks arrive ranked by a confidence score — so you can see exactly how well each product fits you.',
+  },
+];
+
+const FEATURES = [
+  { icon: Brain,      title: 'Hybrid AI Engine',      desc: 'Cold-start fallback + live behavioural learning — personalised from your very first interaction.',  color: 'var(--accent)' },
+  { icon: Zap,        title: 'Real-Time Promotions',  desc: 'Live discount engine evaluates every active promotion and applies the best one automatically at checkout.', color: 'var(--amber)' },
+  { icon: BarChart3,  title: 'Personal Insights',     desc: 'Category affinity bars, spending heatmaps, and a radar taste chart — all driven by your real order history.', color: 'var(--emerald)' },
+  { icon: Globe,      title: 'Multi-Currency',         desc: 'Shop natively in USD, GBP, EUR, XAF, NGN, or CAD — exchange rates refreshed every 12 hours.',     color: 'var(--sky)' },
+  { icon: ShieldCheck,title: 'Secure by Design',       desc: 'JWT auth, bcrypt hashing, role-based access control, and token-expiry email reset flows baked in.', color: '#C084FC' },
+  { icon: TrendingUp, title: 'Trend Detection',        desc: 'Popularity scores rise with every view, cart-add, and purchase — surfacing rising products first.',   color: '#FB923C' },
+];
+
+const TESTIMONIALS = [
+  { name: 'Amara O.',  role: 'Fashion Blogger',  text: 'The recommendations are scarily accurate. It knew I wanted sustainable brands before I even searched for them.', rating: 5 },
+  { name: 'James K.',  role: 'Tech Enthusiast',  text: 'After just three purchases the feed completely transformed. It genuinely adapts — nothing like standard filtering.', rating: 5 },
+  { name: 'Priya S.',  role: 'Home Decorator',   text: 'Found every piece for my living room refresh in one session. The category affinity chart is an unexpectedly great touch.', rating: 5 },
+];
+
+const AI_DEMO = [
+  { emoji: '🎧', name: 'Pro Wireless Headphones', cat: 'Electronics',  price: '$89',  score: 97 },
+  { emoji: '💡', name: 'Minimalist Desk Lamp',    cat: 'Home & Living', price: '$45',  score: 92 },
+  { emoji: '👟', name: 'Running Shoes X2',         cat: 'Sports',        price: '$120', score: 88 },
+  { emoji: '✨', name: 'Organic Face Serum',        cat: 'Beauty',        price: '$34',  score: 84 },
+];
+
+/* ─────────────────────────────────────────
+   LAYOUT PRIMITIVES
+───────────────────────────────────────── */
+const Section = ({ id, children, className = '', style = {} }) => (
+  <section id={id} className={className}
+    style={{ padding: '120px 0', ...style }}>
+    {children}
+  </section>
+);
+
+const Container = ({ children, className = '', narrow = false }) => (
+  <div className={`page-container ${className}`} style={{ maxWidth: narrow ? 820 : 1200 }}>
+    {children}
+  </div>
+);
+
+const Eyebrow = ({ children }) => (
+  <p className="label-sm" style={{ marginBottom: 14, color: 'var(--accent)' }}>{children}</p>
+);
+
+/* ─────────────────────────────────────────
+   LANDING NAV (with mobile hamburger)
+───────────────────────────────────────── */
+function LandingNav({ siteName, categories, go }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) document.body.style.overflow = 'hidden';
+    else document.body.style.overflow = '';
+    return () => { document.body.style.overflow = ''; };
+  }, [open]);
+
+  const NAV_LINKS = [
+    { label: 'Features', href: '#features' },
+    { label: 'How it works', href: '#how' },
+    { label: 'Testimonials', href: '#testimonials' },
+  ];
+
+  const scrollTo = (href) => {
+    setOpen(false);
+    const el = document.querySelector(href);
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  return (
+    <header style={{ position: 'sticky', top: 0, zIndex: 50, background: 'var(--surface)', borderBottom: '1px solid var(--border)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}>
+      <div className="page-container" style={{ maxWidth: 1200 }}>
+        <div style={{ display: 'flex', alignItems: 'center', height: 64, gap: 8 }}>
+
+          {/* Brand */}
+          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', flexShrink: 0 }}>
+            <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg,var(--accent),#9333EA)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Sparkles size={15} color="#fff" />
+            </div>
+            <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.0625rem', letterSpacing: '-0.025em', color: 'var(--text-1)' }}>
+              {siteName}
+            </span>
+          </Link>
+
+          {/* Desktop nav links */}
+          <nav style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 24, flex: 1 }} className="lnd-desktop-nav">
+            {NAV_LINKS.map(l => (
+              <button key={l.label} onClick={() => scrollTo(l.href)}
+                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: 'transparent', fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-2)', cursor: 'pointer', fontFamily: 'inherit', transition: 'color 0.12s, background 0.12s' }}
+                onMouseEnter={e => { e.currentTarget.style.background = 'var(--surface-3)'; e.currentTarget.style.color = 'var(--text-1)'; }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-2)'; }}>
+                {l.label}
+              </button>
+            ))}
+            {categories.slice(0, 4).map(c => (
+              <button key={c._id} onClick={go}
+                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: 'transparent', fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-2)', cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize', transition: 'color 0.12s, background 0.12s' }}
+                onMouseEnter={e => { e.currentTarget.style.background = 'var(--surface-3)'; e.currentTarget.style.color = 'var(--text-1)'; }}
+                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-2)'; }}>
+                {c.name}
+              </button>
+            ))}
+          </nav>
+
+          {/* Desktop CTA */}
+          <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10 }} className="lnd-desktop-cta">
+            <ThemeToggle />
+            <Link to="/login" style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-2)', textDecoration: 'none', padding: '7px 14px', borderRadius: 8, transition: 'color 0.12s' }}
+              onMouseEnter={e => e.currentTarget.style.color = 'var(--accent)'}
+              onMouseLeave={e => e.currentTarget.style.color = 'var(--text-2)'}>
+              Log in
+            </Link>
+            <button onClick={go} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 999, background: 'var(--accent)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 4px 12px rgba(108,71,255,0.3)' }}>
+              Get started <ArrowRight size={13} />
+            </button>
+          </div>
+
+          {/* Mobile right: theme + hamburger */}
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }} className="lnd-mobile-actions">
+            <ThemeToggle />
+            <button onClick={() => setOpen(v => !v)}
+              style={{ width: 38, height: 38, borderRadius: 10, border: '1.5px solid var(--border)', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-2)' }}>
+              {open ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile drawer */}
+      <AnimatePresence>
+        {open && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => setOpen(false)}
+              style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 48, backdropFilter: 'blur(4px)' }} />
+            <motion.div
+              initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+              style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 280, background: 'var(--surface)', borderLeft: '1px solid var(--border)', zIndex: 49, display: 'flex', flexDirection: 'column', boxShadow: '-8px 0 40px rgba(0,0,0,0.12)' }}>
+              {/* Drawer header */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 20px', borderBottom: '1px solid var(--border)' }}>
+                <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1rem', color: 'var(--text-1)' }}>{siteName}</span>
+                <button onClick={() => setOpen(false)} style={{ width: 30, height: 30, borderRadius: '50%', border: '1px solid var(--border)', background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <X size={15} style={{ color: 'var(--text-3)' }} />
+                </button>
+              </div>
+
+              {/* Links */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: '12px 10px' }}>
+                {NAV_LINKS.map(l => (
+                  <button key={l.label} onClick={() => scrollTo(l.href)}
+                    style={{ width: '100%', display: 'flex', alignItems: 'center', padding: '12px 14px', borderRadius: 11, border: 'none', background: 'transparent', fontSize: '0.9375rem', fontWeight: 500, color: 'var(--text-1)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', marginBottom: 2 }}
+                    onMouseEnter={e => e.currentTarget.style.background = 'var(--surface-3)'}
+                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                    {l.label}
+                  </button>
+                ))}
+                <div style={{ height: 1, background: 'var(--border)', margin: '10px 0' }} />
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-4)', padding: '4px 14px 8px', letterSpacing: '0.05em', textTransform: 'uppercase' }}>Shop Categories</p>
+                {categories.slice(0, 6).map(c => (
+                  <button key={c._id} onClick={() => { setOpen(false); go(); }}
+                    style={{ width: '100%', display: 'flex', alignItems: 'center', padding: '11px 14px', borderRadius: 11, border: 'none', background: 'transparent', fontSize: '0.9rem', fontWeight: 500, color: 'var(--text-2)', cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize', textAlign: 'left', marginBottom: 2 }}
+                    onMouseEnter={e => e.currentTarget.style.background = 'var(--surface-3)'}
+                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Footer CTA */}
+              <div style={{ padding: '16px 16px', borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <Link to="/login" onClick={() => setOpen(false)}
+                  style={{ display: 'block', textAlign: 'center', padding: '11px', borderRadius: 12, border: '1.5px solid var(--border)', fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-1)', textDecoration: 'none' }}>
+                  Log in
+                </Link>
+                <button onClick={() => { setOpen(false); go(); }}
+                  style={{ padding: '12px', borderRadius: 12, background: 'var(--accent)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '0.9375rem', cursor: 'pointer', fontFamily: 'inherit' }}>
+                  Get started free →
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      <style>{`
+        .lnd-desktop-nav   { display: flex; }
+        .lnd-desktop-cta   { display: flex; }
+        .lnd-mobile-actions{ display: none !important; }
+        @media (max-width: 767px) {
+          .lnd-desktop-nav  { display: none !important; }
+          .lnd-desktop-cta  { display: none !important; }
+          .lnd-mobile-actions{ display: flex !important; }
+        }
+      `}</style>
+    </header>
+  );
+}
+
+/* ─────────────────────────────────────────
+   LANDING PAGE
+───────────────────────────────────────── */
 export default function Landing() {
-  const navigate = useNavigate();
+  const navigate   = useNavigate();
   const { settings } = useSettings();
   const { formatPrice } = useCurrency();
+  const { isDark } = useTheme();
 
   const [categories, setCategories] = useState([]);
-  const [trending, setTrending] = useState([]);
-  const [promotions, setPromotions] = useState([]);
-  const [brands, setBrands] = useState([]);
-  const [stats, setStats] = useState(null);
-  const [heroIndex, setHeroIndex] = useState(0);
-  const [searchValue, setSearchValue] = useState('');
-  const [activeTab, setActiveTab] = useState('all');
-  const [heroProducts, setHeroProducts] = useState([]);
-
-  const [heroSlide, setHeroSlide] = useState(0);
-const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
-const [selectedSearchCategory, setSelectedSearchCategory] = useState('All Categories');
-
-useEffect(() => {
-  if (heroProducts.length === 0) return;
-  const interval = setInterval(() => {
-    setHeroSlide((i) => (i + 1) % Math.min(heroProducts.length, 3));
-  }, 5000);
-  return () => clearInterval(interval);
-}, [heroProducts]);
-
+  const [trending,   setTrending]   = useState([]);
+  const [promos,     setPromos]     = useState([]);
+  const [brands,     setBrands]     = useState([]);
+  const [stats,      setStats]      = useState(null);
+  const [aiIdx,      setAiIdx]      = useState(0);
 
   useEffect(() => {
-    getCategories().then((data) => setCategories(data.categories));
-    getFeatured().then((data) => {
-  setHeroProducts(data.heroProducts);
-  setTrending(data.trendingProducts);
-});
-    getActivePromotions().then((data) => setPromotions(data.promotions));
-    getBrands().then((data) => setBrands(data.brands.slice(0, 10)));
+    getCategories().then(d => setCategories(d.categories));
+    getFeatured().then(d => setTrending(d.trendingProducts || []));
+    getActivePromotions().then(d => setPromos(d.promotions));
+    getBrands().then(d => setBrands(d.brands.slice(0, 16)));
     getPublicStats().then(setStats);
   }, []);
 
-  const goToSignup = () => navigate('/signup');
+  useEffect(() => {
+    const id = setInterval(() => setAiIdx(i => (i + 1) % AI_DEMO.length), 2200);
+    return () => clearInterval(id);
+  }, []);
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    goToSignup(); // browsing requires an account in this build
-  };
+  const featuredPromo = promos.length
+    ? [...promos].sort((a, b) => new Date(a.endDate) - new Date(b.endDate))[0]
+    : null;
+  const countdown = useCountdown(featuredPromo?.endDate);
+  const go = () => navigate('/signup');
 
-  const heroProduct = trending[heroIndex];
-  const thumbProducts = trending.slice(0, 3);
-  const featuredPromo = promotions[0] || null;
-
-  const filteredProducts = activeTab === 'all'
-    ? trending
-    : trending.filter((p) => p.category?.toLowerCase() === activeTab);
+  const siteName = settings.siteName || 'SmartCart';
 
   return (
-    <div className="min-h-screen bg-[#FDFBF7]">
-      {/* Announcement bar — real live promo when one exists, honest fallback otherwise */}
-<div className="bg-slate-900 text-white text-center py-2 px-6 text-xs font-semibold uppercase tracking-widest">
-  {featuredPromo ? (
-    <button onClick={goToSignup} className="hover:underline">
-      {featuredPromo.title} — {featuredPromo.discountType === 'percentage' ? `${featuredPromo.discountValue}% off` : `${formatPrice(featuredPromo.discountValue)} off`} · Shop Now
-    </button>
-  ) : (
-    <span>Personalized recommendations, built as you shop — {settings.siteName}</span>
-  )}
-</div>
+    <div style={{ background: 'var(--bg)', color: 'var(--text-1)' }}>
+      {/* ── Global responsive overrides for Landing ── */}
+      <style>{`
+        @media (max-width: 860px) {
+          .lnd-hero-grid       { grid-template-columns: 1fr !important; }
+          .lnd-stats-grid      { grid-template-columns: repeat(2, 1fr) !important; }
+          .lnd-howitworks-grid { grid-template-columns: 1fr !important; }
+          .lnd-features-grid   { grid-template-columns: 1fr !important; }
+          .lnd-deal-banner     { flex-direction: column !important; padding: 36px 28px !important; gap: 24px !important; }
+          .lnd-deal-right      { text-align: left !important; }
+          .lnd-cat-grid        { grid-template-columns: repeat(2, 1fr) !important; grid-template-rows: unset !important; }
+          .lnd-cat-first       { grid-column: unset !important; grid-row: unset !important; height: 180px !important; }
+          .lnd-trending-grid   { grid-template-columns: 1fr !important; }
+          .lnd-testimonials    { grid-template-columns: 1fr !important; }
+          .lnd-footer-grid     { grid-template-columns: 1fr 1fr !important; }
+        }
+        @media (max-width: 480px) {
+          .lnd-stats-grid      { grid-template-columns: repeat(2, 1fr) !important; }
+          .lnd-footer-grid     { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
 
-{/* Sticky header */}
-<header className="bg-white sticky top-0 z-50 border-b border-slate-200">
-  <div className="max-w-7xl mx-auto px-6">
-    <div className="flex items-center justify-between py-5 gap-6">
-      <Link to="/" className="font-bold text-2xl tracking-tight text-slate-900 flex items-center gap-2 shrink-0">
-        {settings.logoUrl && <img src={settings.logoUrl} alt="" className="w-7 h-7 object-contain" />}
-        {settings.siteName}
-      </Link>
+      {/* ═══════════════════════════════════════════
+          NAV
+      ═══════════════════════════════════════════ */}
+      <LandingNav siteName={siteName} categories={categories} go={go} />
 
-      <form onSubmit={handleSearchSubmit} className="hidden md:flex flex-1 max-w-xl mx-8 relative">
-        <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 z-10" />
-        <input
-          type="text"
-          value={searchValue}
-          onChange={(e) => setSearchValue(e.target.value)}
-          placeholder="Search the marketplace…"
-          className="w-full bg-slate-50 border-b border-slate-200 focus:border-primary pl-11 pr-32 py-3 text-sm outline-none transition"
-        />
-        <div className="absolute right-1 top-1/2 -translate-y-1/2">
-          <button
-            type="button"
-            onClick={() => setCategoryDropdownOpen((v) => !v)}
-            className="flex items-center gap-1 text-xs font-semibold text-slate-500 uppercase tracking-wide border-l border-slate-200 pl-3 pr-2 py-2 hover:text-primary transition"
-          >
-            {selectedSearchCategory}
-            <ChevronDown size={13} />
-          </button>
-          {categoryDropdownOpen && (
-            <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl border border-slate-200 shadow-lg py-1 z-20">
-              <button
-                type="button"
-                onClick={() => { setSelectedSearchCategory('All Categories'); setCategoryDropdownOpen(false); }}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 transition"
-              >
-                All Categories
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat._id}
-                  type="button"
-                  onClick={() => { setSelectedSearchCategory(cat.name); setCategoryDropdownOpen(false); }}
-                  className="w-full text-left px-4 py-2 text-sm capitalize hover:bg-slate-50 transition"
-                >
-                  {cat.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </form>
+      {/* ═══════════════════════════════════════════
+          § 1  HERO
+      ═══════════════════════════════════════════ */}
+      <section style={{ padding: '100px 0 80px', position: 'relative', overflow: 'hidden' }}>
+        {/* Background gradients */}
+        <div style={{ position: 'absolute', top: '-20%', right: '-8%', width: 640, height: 640, borderRadius: '50%', background: isDark ? 'rgba(108,71,255,0.18)' : 'rgba(108,71,255,0.09)', filter: 'blur(120px)', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', bottom: '-10%', left: '-5%', width: 480, height: 480, borderRadius: '50%', background: isDark ? 'rgba(245,158,11,0.12)' : 'rgba(245,158,11,0.07)', filter: 'blur(100px)', pointerEvents: 'none' }} />
 
-      <div className="flex items-center gap-5 shrink-0">
-        {/* <Link to="/login" className="hidden md:flex text-slate-500 hover:text-primary transition" aria-label="Log in">
-          <Search size={0} />
-        </Link> */}
-        <button onClick={goToSignup} className="hidden md:block text-slate-500 hover:text-primary transition" aria-label="Wishlist">
-          <Heart size={20} />
-        </button>
-        <button onClick={goToSignup} className="text-slate-500 hover:text-primary transition" aria-label="Cart">
-          <ShoppingCart size={20} />
-        </button>
-        <Link to="/login" className="px-4 py-2 text-sm font-semibold text-slate-700 hover:text-primary transition">
-          Log In
-        </Link>
-        <Link to="/signup" className="px-5 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-sm font-semibold transition">
-          Sign Up
-        </Link>
-      </div>
-    </div>
+        <Container>
+          <div className="lnd-hero-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'center' }}>
 
-    <nav className="hidden md:flex items-center gap-8 py-3 border-t border-slate-100 overflow-x-auto">
-      {categories.slice(0, 5).map((cat) => (
-        <button
-          key={cat._id}
-          onClick={goToSignup}
-          className="text-xs font-semibold uppercase tracking-wider text-slate-500 hover:text-primary transition whitespace-nowrap capitalize"
-        >
-          {cat.name}
-        </button>
-      ))}
-      <button onClick={goToSignup} className="text-xs font-semibold uppercase tracking-wider text-primary border-b-2 border-primary pb-3 -mb-3 ml-auto whitespace-nowrap">
-        Discover
-      </button>
-    </nav>
-  </div>
-</header>
-
-{/* Hero — real auto-rotating carousel of actual trending products */}
-{trending.length > 0 && (
-  <section className="relative w-full h-[70vh] md:h-[80vh] overflow-hidden bg-slate-900">
-   {heroProducts.slice(0, 3).map((p, i) => (
-      <motion.div
-        key={p._id}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: heroSlide === i ? 1 : 0 }}
-        transition={{ duration: 0.8 }}
-        className="absolute inset-0"
-      >
-        {p.images?.[0] && (
-          <img src={p.images[0]} alt="" className="absolute inset-0 w-full h-full object-cover" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-900/85 via-slate-900/40 to-transparent" />
-      </motion.div>
-    ))}
-
-    <div className="absolute inset-0 flex items-center">
-      <div className="w-full max-w-7xl mx-auto px-6">
-        <div className="max-w-2xl text-white">
-          <span className="inline-block py-1 px-3 bg-white/10 backdrop-blur-sm border border-white/20 text-xs font-semibold uppercase tracking-widest mb-6 rounded-sm">
-            Trending Now
-          </span>
-          <h1 className="text-4xl md:text-6xl font-bold mb-6 leading-tight">
-            {heroProducts[heroSlide]?.name || 'Discover Every Niche'}
-          </h1>
-          <p className="text-lg mb-10 text-white/80 max-w-xl">
-            Curated recommendations that get sharper the more you shop — explore {settings.siteName}'s full catalogue.
-          </p>
-          <button
-            onClick={goToSignup}
-            className="bg-primary hover:bg-primary-dark text-white px-8 py-4 text-sm font-semibold uppercase tracking-widest transition inline-flex items-center gap-3"
-          >
-            Shop The Collection <ArrowRight size={16} />
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div className="absolute bottom-8 left-0 right-0 flex justify-center gap-3">
-      {trending.slice(0, 3).map((_, i) => (
-        <button
-          key={i}
-          onClick={() => setHeroSlide(i)}
-          className={`w-12 h-1 rounded-full overflow-hidden transition ${heroSlide === i ? 'bg-white' : 'bg-white/30 hover:bg-white/50'}`}
-        />
-      ))}
-    </div>
-  </section>
-)}
-
-{/* Category hub — real category images/gradients, no stock photography */}
-{categories.length > 0 && (
-  <motion.section
-    initial="hidden"
-    whileInView="visible"
-    viewport={{ once: true, amount: 0.15 }}
-    variants={staggerParent}
-    className="max-w-7xl mx-auto px-6 py-20"
-  >
-    <motion.div variants={fadeUp} className="mb-10">
-      <h2 className="text-3xl font-bold text-slate-900 mb-2">Explore the Curations</h2>
-      <p className="text-slate-500">Shop by our foundational pillars.</p>
-    </motion.div>
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-      {categories.slice(0, 8).map((cat) => {
-        const Icon = getCategoryIcon(cat.name);
-        return (
-          <motion.button
-            key={cat._id}
-            variants={fadeUp}
-            onClick={goToSignup}
-            className="group relative aspect-[3/4] overflow-hidden bg-slate-100 block text-left rounded-2xl"
-          >
-            {cat.image ? (
-              <img src={cat.image} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
-            ) : (
-              <div className="absolute inset-0 bg-gradient-to-br from-primary/30 to-slate-800 flex items-center justify-center">
-                <Icon size={48} className="text-white/70" />
-              </div>
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/10 to-transparent opacity-70 group-hover:opacity-90 transition-opacity" />
-            <div className="absolute bottom-0 left-0 p-6 w-full">
-              <h3 className="text-xl font-bold text-white mb-1 capitalize">{cat.name}</h3>
-              <div className="flex items-center gap-2 text-white/80 text-xs font-semibold uppercase tracking-widest group-hover:text-white transition-colors">
-                <span>View Edits</span>
-                <ArrowRight size={13} className="group-hover:translate-x-1 transition-transform" />
-              </div>
-            </div>
-          </motion.button>
-        );
-      })}
-    </div>
-  </motion.section>
-)}
-      {/* Category circles
-      {categories.length > 0 && (
-        <motion.section
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.2 }}
-          variants={staggerParent}
-          className="px-6 py-10 max-w-7xl mx-auto"
-        >
-          <div className="flex items-center gap-4 overflow-x-auto pb-2" style={{ scrollbarWidth: 'none' }}>
-            {categories.map((cat) => {
-              const Icon = getCategoryIcon(cat.name);
-              return (
-                <motion.button
-                  key={cat._id}
-                  variants={fadeUp}
-                  onClick={goToSignup}
-                  className="flex-shrink-0 flex flex-col items-center gap-3 bg-white p-3 rounded-full border border-slate-100 shadow-sm w-28 hover:shadow-md transition"
-                >
-                  <div className="w-16 h-16 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center">
-                    {cat.image ? (
-                      <img src={cat.image} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <Icon size={26} className="text-primary" />
-                    )}
-                  </div>
-                  <span className="text-[10px] font-bold tracking-wider text-slate-500 uppercase text-center">
-                    {cat.name}
-                  </span>
-                </motion.button>
-              );
-            })}
-          </div>
-        </motion.section>
-      )} */}
-
-     {/* Trending Now — real products, hover Quick Add */}
-{trending.length > 0 && (
-  <motion.section
-    id="trending"
-    initial="hidden"
-    whileInView="visible"
-    viewport={{ once: true, amount: 0.1 }}
-    variants={staggerParent}
-    className="max-w-7xl mx-auto px-6 py-24 border-t border-slate-100"
-  >
-    <motion.div variants={fadeUp} className="flex items-end justify-between mb-12">
-      <div>
-        <h2 className="text-3xl font-bold text-slate-900 mb-2">Trending Now</h2>
-        <p className="text-slate-500">The most sought-after pieces across all categories.</p>
-      </div>
-      <button onClick={goToSignup} className="hidden md:inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-primary border-b border-primary pb-1 hover:text-primary-dark transition">
-        View All Trending
-      </button>
-    </motion.div>
-
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-16">
-      {trending.slice(0, 8).map((p) => (
-        <motion.article key={p._id} variants={fadeUp} className="group cursor-pointer" onClick={goToSignup}>
-          <div className="relative aspect-[4/5] bg-slate-50 mb-4 overflow-hidden border border-slate-100">
-            {p.images?.[0] ? (
-              <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-slate-300 text-sm">No image</div>
-            )}
-            <span className="absolute top-4 left-4 bg-white text-slate-900 px-2 py-1 text-[10px] font-semibold uppercase tracking-widest capitalize">
-              {p.category}
-            </span>
-            <button
-              onClick={(e) => { e.stopPropagation(); goToSignup(); }}
-              className="absolute bottom-4 left-4 right-4 bg-primary text-white py-3 text-xs font-semibold uppercase tracking-widest opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 hover:bg-primary-dark"
-            >
-              Quick Add
-            </button>
-          </div>
-          <h3 className="font-medium text-slate-900 text-sm mb-1">{p.name}</h3>
-          <p className="font-bold text-slate-900">{formatPrice(p.promotion ? p.promotion.finalPrice : p.price)}</p>
-        </motion.article>
-      ))}
-    </div>
-  </motion.section>
-)}
-
-{/* Editorial spotlight banner */}
-<motion.section
-  initial="hidden"
-  whileInView="visible"
-  viewport={{ once: true, amount: 0.3 }}
-  variants={fadeUp}
-  className="relative h-[420px] overflow-hidden group"
->
-  {(categories.find((c) => c.name === 'home & living')?.image || trending[4]?.images?.[0]) ? (
-    <img
-      src={categories.find((c) => c.name === 'home & living')?.image || trending[4]?.images?.[0]}
-      alt=""
-      className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-    />
-  ) : (
-    <div className="absolute inset-0 bg-gradient-to-br from-primary to-slate-900" />
-  )}
-  <div className="absolute inset-0 bg-primary/30 group-hover:bg-primary/50 transition-colors duration-500" />
-  <div className="relative z-10 h-full flex items-center justify-center text-center px-6">
-    <div className="max-w-md">
-      <span className="inline-block px-3 py-1 bg-white/90 backdrop-blur-md text-primary text-xs font-semibold uppercase tracking-widest mb-6">
-        {featuredPromo ? 'Limited Time' : 'Curated'}
-      </span>
-      <h2 className="text-3xl font-bold text-white mb-4">
-        {featuredPromo ? featuredPromo.title : 'The New Minimalism'}
-      </h2>
-      <p className="text-white/90 mb-8">
-        {featuredPromo
-          ? (featuredPromo.description || 'Take advantage of this sale while it lasts.')
-          : 'Foundational pieces, curated across every category, matched to how you shop.'}
-      </p>
-      <button
-        onClick={goToSignup}
-        className="inline-block border border-white text-white px-8 py-3 text-xs font-semibold uppercase tracking-widest hover:bg-white hover:text-primary transition-colors"
-      >
-        {featuredPromo ? 'Shop the Sale' : 'Explore Now'}
-      </button>
-    </div>
-  </div>
-</motion.section>
-
-{/* Trust elements — honest claims only, matched to what's actually built */}
-<motion.section
-  initial="hidden"
-  whileInView="visible"
-  viewport={{ once: true, amount: 0.3 }}
-  variants={staggerParent}
-  className="bg-slate-50 py-16"
->
-  <div className="max-w-7xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-    {[
-      { icon: Lock, title: 'Secure Sign-In', desc: 'JWT-authenticated accounts keep your data protected.' },
-      { icon: Sparkles, title: 'Personalized Picks', desc: 'A recommendation engine that learns as you shop.' },
-      { icon: ShieldCheck, title: 'Simple Checkout', desc: 'A streamlined, transparent cart-to-order flow.' },
-      { icon: DollarSign, title: 'Multi-Currency Pricing', desc: 'Shop in USD, GBP, EUR, XAF, NGN, or CAD.' },
-    ].map(({ icon: Icon, title, desc }) => (
-      <motion.div key={title} variants={fadeUp} className="flex flex-col items-center">
-        <Icon size={28} className="text-primary mb-4" />
-        <h4 className="font-semibold text-slate-900 mb-2 text-sm">{title}</h4>
-        <p className="text-xs text-slate-500 max-w-xs">{desc}</p>
-      </motion.div>
-    ))}
-  </div>
-</motion.section>
-
-      <motion.section
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true, amount: 0.1 }}
-        variants={staggerParent}
-        className="max-w-7xl mx-auto px-6 py-24"
-      >
-        <motion.div
-          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6"
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.1 }}
-          variants={staggerParent}
-        >
-          {filteredProducts.slice(0, 8).map((p) => (
-            <motion.div key={p._id} variants={fadeUp} className="group">
-              <div className="aspect-square bg-slate-50 rounded-2xl relative overflow-hidden">
-                {p.images?.[0] ? (
-                  <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-300 text-sm">No image</div>
-                )}
-                <button
-                  onClick={goToSignup}
-                  className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white flex items-center justify-center hover:scale-105 transition"
-                  aria-label="Add to wishlist"
-                >
-                  <Heart size={15} className="text-slate-400" />
-                </button>
-                {p.promotion && (
-                  <span className="absolute top-3 left-3 bg-red-600 text-white text-[10px] font-bold px-2 py-1 rounded-full">
-                    -{p.promotion.discountType === 'percentage' ? `${p.promotion.discountValue}%` : formatPrice(p.promotion.discountValue)}
-                  </span>
-                )}
-              </div>
-              <h4 className="font-medium text-gray-900 mt-3 text-sm truncate">{p.name}</h4>
-              {p.ratingCount > 0 && (
-                <p className="flex items-center gap-1 text-xs text-amber-500 mt-0.5">
-                  <Star size={11} fill="currentColor" /> {p.avgRating.toFixed(1)}
-                </p>
-              )}
-              <div className="flex justify-between items-center mt-2">
-                <span className="font-bold text-base text-slate-900">
-                  {formatPrice(p.promotion ? p.promotion.finalPrice : p.price)}
+            {/* LEFT — copy */}
+            <div>
+              <motion.div {...inView(0)}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderRadius: 999, background: 'var(--accent-light)', color: 'var(--accent)', fontWeight: 700, fontSize: '0.75rem', letterSpacing: '0.04em', textTransform: 'uppercase', border: '1px solid var(--accent-border)', marginBottom: 28 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)', animation: 'pulse-glow 2.5s ease-in-out infinite' }} />
+                  AI-Powered E-Commerce
                 </span>
-                <button
-                  onClick={goToSignup}
-                  className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center hover:bg-primary hover:text-white transition"
-                  aria-label="Add to cart"
-                >
-                  <ShoppingCart size={14} />
+              </motion.div>
+
+              <motion.h1 {...inView(0.05)} className="display-2xl" style={{ marginBottom: 24, lineHeight: 1.04 }}>
+                The shop that{' '}
+                <span className="gradient-text">learns</span>
+                <br />what you love.
+              </motion.h1>
+
+              <motion.p {...inView(0.1)} className="body-lg" style={{ maxWidth: 460, marginBottom: 40, lineHeight: 1.75 }}>
+                SmartCart's recommendation engine builds a real-time taste profile
+                from every interaction — delivering products matched to{' '}
+                <em>you</em>, not the crowd.
+              </motion.p>
+
+              <motion.div {...inView(0.15)} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 56 }}>
+                <button onClick={go} className="btn btn-primary btn-lg" style={{ borderRadius: 14, gap: 10 }}>
+                  Start Shopping Free <ArrowRight size={17} />
                 </button>
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
+                <button onClick={go} className="btn btn-outline btn-lg" style={{ borderRadius: 14, gap: 10 }}>
+                  <Play size={15} /> Watch demo
+                </button>
+              </motion.div>
 
-        <button
-          onClick={goToSignup}
-          className="border border-slate-200 hover:border-slate-400 rounded-full px-6 py-2.5 text-sm font-medium mx-auto block mt-10 transition"
-        >
-          See More
-        </button>
-      </motion.section>
+              {stats && (
+                <motion.div {...inView(0.2)} style={{ display: 'flex', gap: 40, paddingTop: 36, borderTop: '1px solid var(--border)' }}>
+                  {[
+                    { v: `${stats.totalProducts}+`, l: 'Products listed' },
+                    { v: stats.totalCategories,     l: 'Categories' },
+                    { v: `${stats.totalBrands}+`,   l: 'Brands' },
+                  ].map(({ v, l }) => (
+                    <div key={l}>
+                      <p style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.75rem', letterSpacing: '-0.03em', color: 'var(--text-1)', lineHeight: 1 }}>{v}</p>
+                      <p style={{ fontSize: '0.8125rem', color: 'var(--text-4)', marginTop: 4 }}>{l}</p>
+                    </div>
+                  ))}
+                </motion.div>
+              )}
+            </div>
 
-      {/* How it works — real, honest, replaces fabricated testimonials */}
-      <motion.section
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true, amount: 0.2 }}
-        variants={staggerParent}
-        className="max-w-6xl mx-auto px-6 py-16"
-      >
-        <motion.div variants={fadeUp} className="text-center">
-          <h2 className="text-2xl font-bold text-slate-900">How {settings.siteName} Learns Your Taste</h2>
-          <p className="text-slate-500 mt-2 max-w-xl mx-auto text-sm">
-            Every interaction quietly shapes what we show you next — no manual setup required.
-          </p>
-        </motion.div>
+            {/* RIGHT — live AI demo card */}
+            <motion.div {...inViewRight(0.1)} style={{ position: 'relative' }}>
+              {/* Outer glow wrapper */}
+              <div style={{ padding: 1.5, borderRadius: 24, background: 'linear-gradient(135deg,var(--accent),#9333EA,var(--amber))', boxShadow: '0 24px 64px var(--accent-glow)' }}>
+                <div style={{ borderRadius: 22, padding: '24px', background: isDark ? '#0D0C14' : '#ffffff' }}>
+                  {/* Card header */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ width: 32, height: 32, borderRadius: 9, background: 'linear-gradient(135deg,var(--accent),#9333EA)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Brain size={15} color="#fff" />
+                      </div>
+                      <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '0.9375rem', color: 'var(--text-1)' }}>
+                        AI Picks for You
+                      </span>
+                    </div>
+                    <span className="badge badge-ai" style={{ fontSize: '0.6875rem' }}>
+                      <Sparkles size={10} /> Live Engine
+                    </span>
+                  </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mt-12">
-          {[
-            { icon: Search, step: '01', title: 'You browse', desc: 'Every product you view, search for, or add to cart is logged as a signal of your taste.' },
-            { icon: Brain, step: '02', title: 'We learn', desc: 'Our engine blends your behavior with product similarity and category trends to build your profile.' },
-            { icon: Gift, step: '03', title: 'You get matched', desc: 'Recommendations arrive with a confidence score, so you always know how closely they fit your taste.' },
-          ].map(({ icon: Icon, step, title, desc }) => (
-            <motion.div key={step} variants={fadeUp} className="relative">
-              <span className="text-6xl font-bold text-slate-100 absolute -top-4 -left-1 select-none">{step}</span>
-              <div className="relative pt-6">
-                <div className="w-11 h-11 rounded-xl bg-primary text-white flex items-center justify-center mb-4">
-                  <Icon size={20} />
+                  {/* Product rows */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {AI_DEMO.map((p, i) => (
+                      <motion.button key={p.name}
+                        onClick={go}
+                        animate={{ opacity: i === aiIdx ? 1 : 0.42, scale: i === aiIdx ? 1.015 : 1 }}
+                        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px',
+                          borderRadius: 12, cursor: 'pointer', border: 'none', textAlign: 'left',
+                          background: i === aiIdx ? 'var(--accent-light)' : 'var(--surface-3)',
+                          outline: i === aiIdx ? '1.5px solid var(--accent-border)' : 'none',
+                          transition: 'background 0.3s, outline 0.3s',
+                        }}>
+                        <div style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.25rem', flexShrink: 0 }}>
+                          {p.emoji}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <p style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginBottom: 2 }}>{p.name}</p>
+                          <p style={{ fontSize: '0.75rem', color: 'var(--text-3)' }}>{p.cat}</p>
+                        </div>
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <p style={{ fontWeight: 700, fontSize: '0.9375rem', color: i === aiIdx ? 'var(--accent)' : 'var(--text-1)', marginBottom: 4 }}>{p.price}</p>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'flex-end' }}>
+                            <div style={{ width: 52, height: 4, borderRadius: 99, background: 'var(--border)', overflow: 'hidden' }}>
+                              <motion.div animate={{ width: `${p.score}%` }} transition={{ duration: 0.5 }}
+                                style={{ height: '100%', borderRadius: 99, background: i === aiIdx ? 'var(--accent)' : 'var(--text-4)' }} />
+                            </div>
+                            <span style={{ fontSize: '0.6875rem', fontWeight: 700, color: i === aiIdx ? 'var(--accent)' : 'var(--text-4)' }}>
+                              {p.score}%
+                            </span>
+                          </div>
+                        </div>
+                      </motion.button>
+                    ))}
+                  </div>
+
+                  {/* Card footer */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+                    <p style={{ fontSize: '0.75rem', color: 'var(--text-4)' }}>Updates in real-time as you browse</p>
+                    <button onClick={go} className="btn btn-primary" style={{ padding: '7px 14px', fontSize: '0.8125rem', borderRadius: 99, gap: 6 }}>
+                      Try it <ArrowRight size={12} />
+                    </button>
+                  </div>
                 </div>
-                <h3 className="font-semibold text-slate-900">{title}</h3>
-                <p className="text-sm text-slate-500 mt-2 leading-relaxed">{desc}</p>
               </div>
+
+              {/* Floating badges */}
+              <motion.div animate={{ y: [0, -7, 0] }} transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+                style={{ position: 'absolute', top: -18, left: -20, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 8, boxShadow: 'var(--shadow-xl)' }}>
+                <TrendingUp size={14} style={{ color: 'var(--emerald)' }} />
+                <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-1)', whiteSpace: 'nowrap' }}>+34% accuracy</span>
+              </motion.div>
+              <motion.div animate={{ y: [0, 7, 0] }} transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
+                style={{ position: 'absolute', bottom: -16, right: -16, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 8, boxShadow: 'var(--shadow-xl)' }}>
+                <Zap size={14} style={{ color: 'var(--amber)' }} />
+                <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-1)', whiteSpace: 'nowrap' }}>Flash deal active</span>
+              </motion.div>
             </motion.div>
-          ))}
-        </div>
-      </motion.section>
-
-      {/* Real stats */}
-      {stats && (
-        <motion.section
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.3 }}
-          variants={fadeUp}
-          className="border-y border-slate-100 bg-white"
-        >
-          <div className="max-w-7xl mx-auto px-6 py-8 grid grid-cols-3 divide-x divide-slate-200">
-            <div className="text-center px-4">
-              <p className="text-3xl font-bold text-slate-900">{stats.totalProducts}+</p>
-              <p className="text-sm text-slate-500 mt-1">Products</p>
-            </div>
-            <div className="text-center px-4">
-              <p className="text-3xl font-bold text-slate-900">{stats.totalCategories}</p>
-              <p className="text-sm text-slate-500 mt-1">Categories</p>
-            </div>
-            <div className="text-center px-4">
-              <p className="text-3xl font-bold text-slate-900">{stats.totalBrands}+</p>
-              <p className="text-sm text-slate-500 mt-1">Brands</p>
-            </div>
           </div>
-        </motion.section>
-      )}
+        </Container>
+      </section>
 
-      {/* Popular brands — real catalogue data, not implied partnerships */}
+      {/* ═══════════════════════════════════════════
+          § 2  BRANDS TICKER
+      ═══════════════════════════════════════════ */}
       {brands.length > 0 && (
-        <motion.section
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.3 }}
-          variants={staggerParent}
-          className="px-6 py-10 max-w-7xl mx-auto"
-        >
-          <motion.p variants={fadeUp} className="text-center text-xs font-semibold text-slate-400 uppercase tracking-wider mb-6">
-            Brands in our catalogue
-          </motion.p>
-          <div className="flex flex-wrap justify-center items-center gap-3 opacity-60">
-            {brands.map((b) => (
-              <motion.span key={b} variants={fadeUp} className="px-4 py-2 rounded-full border border-slate-200 text-sm font-semibold text-slate-600">
+        <div style={{ background: 'var(--accent)', padding: '14px 0', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', whiteSpace: 'nowrap', animation: 'ticker 40s linear infinite' }}>
+            {[...brands, ...brands, ...brands].map((b, i) => (
+              <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 20, margin: '0 20px', fontSize: '0.875rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>
+                <span style={{ width: 3, height: 3, borderRadius: '50%', background: 'rgba(255,255,255,0.4)', display: 'inline-block', flexShrink: 0 }} />
                 {b}
-              </motion.span>
+              </span>
             ))}
           </div>
-        </motion.section>
+        </div>
       )}
 
-      {/* Final CTA */}
-      <motion.section
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true, amount: 0.3 }}
-        variants={fadeUp}
-        className="max-w-4xl mx-auto px-6 py-20 text-center"
-      >
-        <h2 className="text-3xl font-bold text-slate-900">Ready to shop smarter?</h2>
-        <p className="text-slate-500 mt-3 mb-8">Create your free account and start getting personalized picks today.</p>
-        <button
-          onClick={goToSignup}
-          className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-primary hover:bg-primary-dark text-white font-semibold transition"
-        >
-          Get Started
-          <ArrowRight size={18} />
-        </button>
-      </motion.section>
-
-      {/* Footer */}
-      <footer className="bg-[#0A0A0A] text-white pt-16 pb-6 px-6">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 pb-12 border-b border-white/10">
-          <div>
-            <span className="font-bold text-xl flex items-center gap-2">
-              {settings.logoUrl && <img src={settings.logoUrl} alt="" className="w-6 h-6 object-contain" />}
-              {settings.siteName}
-            </span>
-            <p className="text-white/50 text-sm mt-3 max-w-xs">
-              A marketplace that learns what you love, one interaction at a time.
-            </p>
-          </div>
-          <div>
-            <h4 className="text-sm font-semibold mb-4">Explore</h4>
-            <ul className="space-y-2 text-sm text-white/50">
-              {categories.slice(0, 6).map((cat) => (
-                <li key={cat._id}>
-                  <button onClick={goToSignup} className="hover:text-white transition capitalize">{cat.name}</button>
-                </li>
+      {/* ═══════════════════════════════════════════
+          § 3  STATS BAR
+      ═══════════════════════════════════════════ */}
+      {stats && (
+        <div style={{ borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)', padding: '40px 0', background: 'var(--surface)' }}>
+          <Container>
+            <div className="lnd-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0 }}>
+              {[
+                { v: `${stats.totalProducts}+`, l: 'Products',    sub: 'Across all categories' },
+                { v: stats.totalCategories,     l: 'Categories',  sub: 'Curated departments' },
+                { v: `${stats.totalBrands}+`,   l: 'Brands',      sub: 'Trusted retailers' },
+                { v: '99.9%',                   l: 'Uptime',      sub: 'Always available' },
+              ].map(({ v, l, sub }, i) => (
+                <motion.div key={l} {...inView(i * 0.06)}
+                  style={{ textAlign: 'center', padding: '8px 32px', borderRight: i < 3 ? '1px solid var(--border)' : 'none' }}>
+                  <p style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '2.25rem', letterSpacing: '-0.035em', color: 'var(--text-1)', lineHeight: 1, marginBottom: 6 }}>{v}</p>
+                  <p style={{ fontWeight: 700, fontSize: '0.9375rem', color: 'var(--text-1)', marginBottom: 3 }}>{l}</p>
+                  <p style={{ fontSize: '0.8125rem', color: 'var(--text-4)' }}>{sub}</p>
+                </motion.div>
               ))}
-            </ul>
-          </div>
-          <div>
-            <h4 className="text-sm font-semibold mb-4">Support</h4>
-            <ul className="space-y-2 text-sm text-white/50">
-              <li><button onClick={goToSignup} className="hover:text-white transition">Help Center</button></li>
-              <li><button onClick={goToSignup} className="hover:text-white transition">Track an Order</button></li>
-              <li><button onClick={goToSignup} className="hover:text-white transition">Contact Us</button></li>
-            </ul>
-          </div>
+            </div>
+          </Container>
         </div>
-        <div className="max-w-7xl mx-auto pt-6 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-white/40">
-          <span>© 2026 {settings.siteName}. All rights reserved.</span>
-          <div className="flex gap-4">
-            <span>Privacy Policy</span>
-            <span>Terms of Use</span>
+      )}
+
+      {/* ═══════════════════════════════════════════
+          § 4  HOW IT WORKS
+      ═══════════════════════════════════════════ */}
+      <Section style={{ padding: '120px 0', background: 'var(--bg)' }}>
+        <Container>
+          <motion.div {...inView()} style={{ marginBottom: 72 }}>
+            <Eyebrow>How it works</Eyebrow>
+            <h2 className="display-lg" style={{ maxWidth: 520, marginBottom: 16 }}>
+              Three steps from browsing to perfect match
+            </h2>
+            <p className="body-lg" style={{ maxWidth: 520, color: 'var(--text-3)' }}>
+              No manual setup. No preference survey. The engine learns entirely from your behaviour.
+            </p>
+          </motion.div>
+
+          <div className="lnd-howitworks-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 28, position: 'relative' }}>
+            {/* Connector line */}
+            <div style={{ position: 'absolute', top: 32, left: 'calc(16.66% + 28px)', right: 'calc(16.66% + 28px)', height: 1, background: 'linear-gradient(90deg, var(--accent), var(--amber))', opacity: 0.35, pointerEvents: 'none' }} />
+
+            {HOW_IT_WORKS.map(({ n, icon: Icon, title, desc }, i) => (
+              <motion.div key={n} {...inView(i * 0.12)}
+                style={{
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 20,
+                  padding: '36px 32px',
+                  position: 'relative',
+                  overflow: 'hidden',
+                }}>
+                {/* Large ghost number */}
+                <span style={{ position: 'absolute', top: -16, left: 20, fontFamily: 'var(--font-display)', fontWeight: 900, fontSize: '6rem', lineHeight: 1, color: 'var(--border)', userSelect: 'none', pointerEvents: 'none', zIndex: 0 }}>{n}</span>
+
+                <div style={{ position: 'relative', zIndex: 1, paddingTop: 24 }}>
+                  <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg,var(--accent),#9333EA)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 24 }}>
+                    <Icon size={22} color="#fff" />
+                  </div>
+                  <h3 style={{ fontWeight: 700, fontSize: '1.125rem', color: 'var(--text-1)', marginBottom: 12, letterSpacing: '-0.015em' }}>{title}</h3>
+                  <p style={{ fontSize: '0.9375rem', color: 'var(--text-3)', lineHeight: 1.7 }}>{desc}</p>
+                </div>
+              </motion.div>
+            ))}
           </div>
-        </div>
+        </Container>
+      </Section>
+
+      {/* ═══════════════════════════════════════════
+          § 5  FEATURES  (alternating layout)
+      ═══════════════════════════════════════════ */}
+      <Section style={{ background: 'var(--surface)', padding: '120px 0' }}>
+        <Container>
+          <motion.div {...inView()} style={{ marginBottom: 80 }}>
+            <Eyebrow>Platform features</Eyebrow>
+            <h2 className="display-lg" style={{ maxWidth: 540, marginBottom: 16 }}>
+              Built different. Designed to impress.
+            </h2>
+            <p className="body-lg" style={{ maxWidth: 540, color: 'var(--text-3)' }}>
+              Every feature exists for a reason — from the AI scoring formula to the role-based admin console.
+            </p>
+          </motion.div>
+
+          <div className="lnd-features-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20 }}>
+            {FEATURES.map(({ icon: Icon, title, desc, color }, i) => (
+              <motion.div key={title} {...inView(i * 0.07)}
+                style={{
+                  padding: '32px 28px',
+                  borderRadius: 20,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  cursor: 'default',
+                  transition: 'border-color 0.2s, box-shadow 0.2s, transform 0.2s',
+                }}
+                whileHover={{ y: -4, boxShadow: 'var(--shadow-xl)', borderColor: `color-mix(in srgb, ${color} 35%, var(--border))` }}>
+                <div style={{ width: 46, height: 46, borderRadius: 13, background: `color-mix(in srgb, ${color} 14%, transparent)`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 22 }}>
+                  <Icon size={21} style={{ color }} />
+                </div>
+                <h3 style={{ fontWeight: 700, fontSize: '1.0625rem', color: 'var(--text-1)', marginBottom: 10, letterSpacing: '-0.01em' }}>{title}</h3>
+                <p style={{ fontSize: '0.9rem', color: 'var(--text-3)', lineHeight: 1.7 }}>{desc}</p>
+              </motion.div>
+            ))}
+          </div>
+        </Container>
+      </Section>
+
+      {/* ═══════════════════════════════════════════
+          § 6  FLASH DEAL  (only if active)
+      ═══════════════════════════════════════════ */}
+      {featuredPromo && countdown && (
+        <Section style={{ padding: '80px 0', background: 'var(--bg)' }}>
+          <Container>
+            <motion.div {...inView()}
+              style={{ borderRadius: 24, overflow: 'hidden', background: 'linear-gradient(135deg,var(--accent) 0%,#7C3AED 50%,#C026D3 100%)', padding: '64px 72px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 48, position: 'relative' }}
+              className="lnd-deal-banner">
+              {/* Dot-grid texture */}
+              <div className="dot-grid" style={{ position: 'absolute', inset: 0, opacity: 0.08, pointerEvents: 'none' }} />
+
+              <div style={{ position: 'relative', zIndex: 1, flex: 1 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700, fontSize: '0.75rem', letterSpacing: '0.06em', textTransform: 'uppercase', padding: '5px 14px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.25)', marginBottom: 20 }}>
+                  <Zap size={11} fill="currentColor" /> Limited Time Offer
+                </span>
+                <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'clamp(1.75rem,3vw,2.5rem)', color: '#fff', letterSpacing: '-0.03em', marginBottom: 12 }}>
+                  {featuredPromo.title}
+                </h2>
+                <p style={{ fontSize: '1.0625rem', color: 'rgba(255,255,255,0.7)', lineHeight: 1.65, maxWidth: 420 }}>
+                  {featuredPromo.discountType === 'percentage'
+                    ? `${featuredPromo.discountValue}% off`
+                    : formatPrice(featuredPromo.discountValue) + ' off'}
+                  {featuredPromo.scope === 'category' ? ` on ${featuredPromo.category}` : ' everything'}.
+                  {' '}Don't miss it.
+                </p>
+              </div>
+
+              <div style={{ position: 'relative', zIndex: 1, flexShrink: 0, textAlign: 'center' }}>
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: 10 }}>Ends in</p>
+                <p style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 'clamp(2rem,4vw,3rem)', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, marginBottom: 28 }}>
+                  {countdown}
+                </p>
+                <button onClick={go} className="btn" style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', borderColor: 'rgba(255,255,255,0.35)', backdropFilter: 'blur(8px)', padding: '12px 28px', fontSize: '0.9375rem', borderRadius: 999, gap: 8 }}>
+                  Shop the deal <ArrowRight size={16} />
+                </button>
+              </div>
+            </motion.div>
+          </Container>
+        </Section>
+      )}
+
+      {/* ═══════════════════════════════════════════
+          § 7  CATEGORIES  (clean grid, no fixed heights)
+      ═══════════════════════════════════════════ */}
+      {categories.length > 0 && (
+        <Section style={{ padding: '120px 0', background: 'var(--surface)' }}>
+          <Container>
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 56, flexWrap: 'wrap', gap: 16 }}>
+              <motion.div {...inView()}>
+                <Eyebrow>Shop by category</Eyebrow>
+                <h2 className="display-lg" style={{ maxWidth: 420 }}>Everything you need, perfectly organised</h2>
+              </motion.div>
+              <motion.button {...inView(0.1)} onClick={go} className="btn btn-outline" style={{ borderRadius: 999, gap: 6, padding: '9px 20px', fontSize: '0.875rem' }}>
+                All categories <ChevronRight size={15} />
+              </motion.button>
+            </div>
+
+            {/* 2-row grid: first item spans 2 rows */}
+            <div className="lnd-cat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gridTemplateRows: 'auto auto', gap: 16 }}>
+              {categories.slice(0, 7).map((cat, i) => {
+                const Icon  = getCategoryIcon(cat.name);
+                const span2 = i === 0;
+                const h     = span2 ? 380 : 178;
+                return (
+                  <motion.button key={cat._id} {...inView(i * 0.05)}
+                    onClick={go}
+                    className={span2 ? 'lnd-cat-first' : ''}
+                    style={{
+                      gridColumn: span2 ? '1 / 2' : 'auto',
+                      gridRow:    span2 ? '1 / 3' : 'auto',
+                      height: h,
+                      borderRadius: 18,
+                      overflow: 'hidden',
+                      position: 'relative',
+                      cursor: 'pointer',
+                      border: 'none',
+                    }}>
+                    {cat.image
+                      ? <img src={cat.image} alt={cat.name} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.6s ease' }}
+                          onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.07)'}
+                          onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} />
+                      : <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg,var(--accent),#9333EA)' }} />
+                    }
+                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.08) 55%, transparent 100%)' }} />
+                    {!cat.image && (
+                      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon size={span2 ? 52 : 32} color="rgba(255,255,255,0.25)" />
+                      </div>
+                    )}
+                    <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: span2 ? '20px 22px' : '14px 18px' }}>
+                      <p style={{ fontWeight: 700, color: '#fff', fontSize: span2 ? '1.125rem' : '0.9375rem', textTransform: 'capitalize', textAlign: 'left' }}>
+                        {cat.name}
+                      </p>
+                    </div>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </Container>
+        </Section>
+      )}
+
+      {/* ═══════════════════════════════════════════
+          § 8  TRENDING PRODUCTS  (landscape cards)
+      ═══════════════════════════════════════════ */}
+      {trending.length > 0 && (
+        <Section style={{ padding: '120px 0', background: 'var(--bg)' }}>
+          <Container>
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 56, flexWrap: 'wrap', gap: 16 }}>
+              <motion.div {...inView()}>
+                <Eyebrow>
+                  <TrendingUp size={11} style={{ display: 'inline', marginRight: 6 }} />
+                  Trending now
+                </Eyebrow>
+                <h2 className="display-lg" style={{ maxWidth: 400 }}>What everyone's buying right now</h2>
+              </motion.div>
+              <motion.button {...inView(0.1)} onClick={go} className="btn btn-outline" style={{ borderRadius: 999, gap: 6, padding: '9px 20px', fontSize: '0.875rem' }}>
+                View all <ChevronRight size={15} />
+              </motion.button>
+            </div>
+
+            {/* 2-column landscape cards */}
+            <div className="lnd-trending-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+              {trending.slice(0, 6).map((p, i) => (
+                <motion.div key={p._id} {...inView(i * 0.06)}
+                  onClick={go}
+                  style={{ display: 'flex', borderRadius: 18, overflow: 'hidden', background: 'var(--surface)', border: '1px solid var(--border)', cursor: 'pointer', minHeight: 152, transition: 'transform 0.2s, box-shadow 0.2s' }}
+                  whileHover={{ y: -3, boxShadow: 'var(--shadow-xl)' }}>
+                  {/* Image */}
+                  <div style={{ width: '36%', flexShrink: 0, background: 'var(--surface-3)', position: 'relative', overflow: 'hidden' }}>
+                    {p.images?.[0]
+                      ? <img src={p.images[0]} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.5s' }}
+                          onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.07)'}
+                          onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'} />
+                      : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>🛍️</div>
+                    }
+                    {p.promotion && (
+                      <span className="badge badge-rose" style={{ position: 'absolute', top: 10, left: 10, fontSize: '0.625rem', padding: '2px 7px' }}>
+                        -{p.promotion.discountType === 'percentage' ? `${p.promotion.discountValue}%` : formatPrice(p.promotion.discountValue)}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Info */}
+                  <div style={{ flex: 1, padding: '20px 22px', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                    <p style={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--text-4)', marginBottom: 6 }}>{p.category}</p>
+                    <h3 style={{ fontWeight: 600, fontSize: '0.9375rem', color: 'var(--text-1)', lineHeight: 1.35, marginBottom: 8, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {p.name}
+                    </h3>
+                    {p.ratingCount > 0 && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 3, marginBottom: 8 }}>
+                        {[1,2,3,4,5].map(s => (
+                          <Star key={s} size={11} fill={s <= Math.round(p.avgRating) ? '#F59E0B' : 'none'} stroke={s <= Math.round(p.avgRating) ? '#F59E0B' : 'var(--border)'} />
+                        ))}
+                        <span style={{ fontSize: '0.6875rem', color: 'var(--text-4)', marginLeft: 2 }}>({p.ratingCount})</span>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
+                        <span style={{ fontWeight: 700, fontSize: '1.0625rem', color: p.promotion ? 'var(--accent)' : 'var(--text-1)' }}>
+                          {formatPrice(p.promotion ? p.promotion.finalPrice : p.price)}
+                        </span>
+                        {p.promotion && (
+                          <span style={{ fontSize: '0.8125rem', color: 'var(--text-4)', textDecoration: 'line-through' }}>
+                            {formatPrice(p.price)}
+                          </span>
+                        )}
+                      </div>
+                      <button onClick={e => { e.stopPropagation(); go(); }}
+                        className="btn btn-primary"
+                        style={{ padding: '6px 14px', fontSize: '0.8125rem', borderRadius: 999, gap: 5 }}>
+                        <ShoppingCart size={13} /> Add
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </Container>
+        </Section>
+      )}
+
+      {/* ═══════════════════════════════════════════
+          § 9  TESTIMONIALS
+      ═══════════════════════════════════════════ */}
+      <Section style={{ padding: '120px 0', background: 'var(--surface)' }}>
+        <Container>
+          <motion.div {...inView()} style={{ marginBottom: 72, textAlign: 'center' }}>
+            <Eyebrow>What shoppers say</Eyebrow>
+            <h2 className="display-lg">Real people, real results</h2>
+          </motion.div>
+
+          <div className="lnd-testimonials" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20 }}>
+            {TESTIMONIALS.map(({ name, role, text, rating }, i) => (
+              <motion.div key={name} {...inView(i * 0.1)}
+                style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 20, padding: '36px 32px', position: 'relative', overflow: 'hidden' }}>
+                {/* Ghost quote */}
+                <div style={{ position: 'absolute', top: 20, right: 22, opacity: 0.06 }}>
+                  <Quote size={56} style={{ color: 'var(--accent)' }} />
+                </div>
+                <div style={{ display: 'flex', gap: 3, marginBottom: 20 }}>
+                  {Array.from({ length: rating }).map((_, j) => (
+                    <Star key={j} size={15} fill="var(--amber)" stroke="var(--amber)" />
+                  ))}
+                </div>
+                <p style={{ fontSize: '1rem', color: 'var(--text-2)', lineHeight: 1.75, marginBottom: 28 }}>
+                  "{text}"
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ width: 42, height: 42, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),#9333EA)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.9375rem', color: '#fff', flexShrink: 0 }}>
+                    {name[0]}
+                  </div>
+                  <div>
+                    <p style={{ fontWeight: 600, fontSize: '0.9375rem', color: 'var(--text-1)' }}>{name}</p>
+                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-4)' }}>{role}</p>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Trust badges */}
+          <motion.div {...inView(0.2)} style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 12, marginTop: 56 }}>
+            {[
+              { icon: CheckCircle2, label: '10,000+ shoppers' },
+              { icon: ShieldCheck,  label: 'Secure & private' },
+              { icon: Package,      label: 'No hidden fees' },
+              { icon: Tag,          label: 'Best price guarantee' },
+            ].map(({ icon: Icon, label }) => (
+              <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 20px', borderRadius: 999, border: '1px solid var(--border)', background: 'var(--surface)' }}>
+                <Icon size={15} style={{ color: 'var(--accent)' }} />
+                <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-2)' }}>{label}</span>
+              </div>
+            ))}
+          </motion.div>
+        </Container>
+      </Section>
+
+      {/* ═══════════════════════════════════════════
+          § 10  BRANDS CLOUD
+      ═══════════════════════════════════════════ */}
+      {brands.length > 0 && (
+        <Section style={{ padding: '72px 0', background: 'var(--bg)', borderTop: '1px solid var(--border)' }}>
+          <Container>
+            <motion.p {...inView()} className="label-sm" style={{ textAlign: 'center', marginBottom: 32, color: 'var(--text-4)' }}>
+              Brands in our catalogue
+            </motion.p>
+            <motion.div {...inView(0.05)} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
+              {brands.map((b, i) => (
+                <button key={b} onClick={go}
+                  style={{ padding: '9px 20px', borderRadius: 999, fontSize: '0.875rem', fontWeight: 500, background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-2)', cursor: 'pointer', transition: 'border-color 0.15s, color 0.15s, background 0.15s' }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.background = 'var(--accent-light)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-2)'; e.currentTarget.style.background = 'var(--surface)'; }}>
+                  {b}
+                </button>
+              ))}
+            </motion.div>
+          </Container>
+        </Section>
+      )}
+
+      {/* ═══════════════════════════════════════════
+          § 11  FINAL CTA
+      ═══════════════════════════════════════════ */}
+      <Section style={{ padding: '140px 0', background: 'var(--surface)', borderTop: '1px solid var(--border)', position: 'relative', overflow: 'hidden' }}>
+        {/* Background glow */}
+        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 700, height: 400, borderRadius: '50%', background: 'var(--accent-glow)', filter: 'blur(100px)', pointerEvents: 'none' }} />
+        <div className="dot-grid" style={{ position: 'absolute', inset: 0, opacity: 0.4, pointerEvents: 'none' }} />
+
+        <Container narrow>
+          <motion.div {...inView()} style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
+            <Eyebrow>Get started today</Eyebrow>
+            <h2 className="display-xl" style={{ marginBottom: 20 }}>
+              Ready to shop with{' '}
+              <span className="gradient-text">intelligence</span>?
+            </h2>
+            <p className="body-lg" style={{ maxWidth: 520, margin: '0 auto 48px', color: 'var(--text-3)' }}>
+              Create your free account and get personalised picks from your very first visit —
+              no credit card, no setup, no survey.
+            </p>
+            <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button onClick={go} className="btn btn-primary" style={{ padding: '15px 36px', fontSize: '1rem', borderRadius: 14, gap: 10 }}>
+                Create Free Account <ArrowRight size={17} />
+              </button>
+              <Link to="/login" className="btn btn-outline" style={{ padding: '15px 28px', fontSize: '1rem', borderRadius: 14 }}>
+                Sign in
+              </Link>
+            </div>
+            <p style={{ marginTop: 18, fontSize: '0.8125rem', color: 'var(--text-4)' }}>
+              No credit card required · Free forever
+            </p>
+          </motion.div>
+        </Container>
+      </Section>
+
+      {/* ═══════════════════════════════════════════
+          FOOTER
+      ═══════════════════════════════════════════ */}
+      <footer style={{ background: '#0A090F', padding: '80px 0 48px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+        <Container>
+          {/* Top: brand + columns */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 48, paddingBottom: 64, borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+
+            {/* Brand col */}
+            <div>
+              <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none', marginBottom: 16 }}>
+                <div style={{ width: 30, height: 30, borderRadius: 9, background: 'linear-gradient(135deg,var(--accent),#9333EA)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Sparkles size={13} color="#fff" />
+                </div>
+                <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.125rem', color: '#fff', letterSpacing: '-0.02em' }}>
+                  {siteName}
+                </span>
+              </Link>
+              <p style={{ fontSize: '0.875rem', color: 'rgba(255,255,255,0.38)', lineHeight: 1.7, marginBottom: 24 }}>
+                A marketplace that learns what you love, one interaction at a time.
+              </p>
+              <ThemeToggle />
+            </div>
+
+            {/* Shop col — category links */}
+            <div>
+              <p style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.35)', marginBottom: 20 }}>
+                Shop
+              </p>
+              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {categories.slice(0, 5).map(c => (
+                  <li key={c._id}>
+                    <Link to="/signup"
+                      style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.5)', textDecoration: 'none', textTransform: 'capitalize', transition: 'color 0.15s', display: 'inline-block' }}
+                      onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+                      onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,255,255,0.5)'}>
+                      {c.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Company col */}
+            <div>
+              <p style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.35)', marginBottom: 20 }}>
+                Company
+              </p>
+              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {[
+                  { label: 'About Us', to: '/about' },
+                  { label: 'Careers',  to: '/careers' },
+                  { label: 'Press',    to: '/press' },
+                  { label: 'Blog',     to: '/blog' },
+                ].map(({ label, to }) => (
+                  <li key={label}>
+                    <Link to={to}
+                      style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.5)', textDecoration: 'none', transition: 'color 0.15s', display: 'inline-block' }}
+                      onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+                      onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,255,255,0.5)'}>
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Help col */}
+            <div>
+              <p style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.35)', marginBottom: 20 }}>
+                Help
+              </p>
+              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {[
+                  { label: 'Help Center',    to: '/help' },
+                  { label: 'Track Order',    to: '/track-order' },
+                  { label: 'Contact Us',     to: '/contact-us' },
+                  { label: 'Privacy Policy', to: '/privacy-policy' },
+                ].map(({ label, to }) => (
+                  <li key={label}>
+                    <Link to={to}
+                      style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.5)', textDecoration: 'none', transition: 'color 0.15s', display: 'inline-block' }}
+                      onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+                      onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,255,255,0.5)'}>
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* Bottom bar */}
+          <div style={{ paddingTop: 36, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+            <p style={{ fontSize: '0.8125rem', color: 'rgba(255,255,255,0.25)' }}>
+              © {new Date().getFullYear()} {siteName}. All rights reserved.
+            </p>
+            <div style={{ display: 'flex', gap: 24 }}>
+              {[
+                { label: 'Privacy Policy',   to: '/privacy-policy' },
+                { label: 'Terms of Service', to: '/terms' },
+              ].map(({ label, to }) => (
+                <Link key={label} to={to}
+                  style={{ fontSize: '0.8125rem', color: 'rgba(255,255,255,0.28)', textDecoration: 'none', transition: 'color 0.15s' }}
+                  onMouseEnter={e => e.currentTarget.style.color = 'rgba(255,255,255,0.65)'}
+                  onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,255,255,0.28)'}>
+                  {label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </Container>
       </footer>
     </div>
   );

@@ -1,137 +1,134 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Upload, ImageIcon } from 'lucide-react';
+import { Plus, Trash2, Upload, ImageIcon, FolderOpen } from 'lucide-react';
 import AdminLayout from '../layouts/AdminLayout';
 import { getCategories, createCategory, deleteCategory, uploadCategoryAsset } from '../api/categories';
+import { ConfirmModal } from '../components/ui/Modal';
+import { Skeleton } from '../components/ui/Skeleton';
 
 export default function AdminCategories() {
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [newName, setNewName] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [uploadingId, setUploadingId] = useState(null);
-  const [error, setError] = useState('');
+  const [categories, setCategories]   = useState([]);
+  const [loading, setLoading]         = useState(true);
+  const [newName, setNewName]         = useState('');
+  const [creating, setCreating]       = useState(false);
+  const [uploadingId, setUploading]   = useState(null);
+  const [confirmId, setConfirmId]     = useState(null);
+  const [confirmName, setConfirmName] = useState('');
+  const [error, setError]             = useState('');
 
-  const loadCategories = () => {
-    setLoading(true);
-    getCategories()
-      .then((data) => setCategories(data.categories))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    loadCategories();
-  }, []);
+  const load = () => { setLoading(true); getCategories().then(d => setCategories(d.categories)).finally(() => setLoading(false)); };
+  useEffect(load, []);
 
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    setCreating(true);
-    setError('');
-    try {
-      await createCategory(newName.trim());
-      setNewName('');
-      loadCategories();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not create category.');
-    } finally {
-      setCreating(false);
-    }
+    setCreating(true); setError('');
+    try { await createCategory(newName.trim()); setNewName(''); load(); }
+    catch (err) { setError(err.response?.data?.message || 'Could not create category.'); }
+    finally { setCreating(false); }
   };
 
-  const handleDelete = async (id, name) => {
-    if (!window.confirm(`Delete category "${name}"? Products already using this category name won't be deleted, but they'll no longer have a matching category tile.`)) return;
-    await deleteCategory(id);
-    loadCategories();
-  };
+  const handleDelete = async () => { await deleteCategory(confirmId); setConfirmId(null); load(); };
 
-  const handleAssetUpload = async (id, field, file) => {
+  const handleUpload = async (id, field, file) => {
     if (!file) return;
-    setUploadingId(`${id}-${field}`);
-    try {
-      await uploadCategoryAsset(id, field, file);
-      loadCategories();
-    } finally {
-      setUploadingId(null);
-    }
+    setUploading(`${id}-${field}`);
+    try { await uploadCategoryAsset(id, field, file); load(); }
+    finally { setUploading(null); }
   };
 
   return (
     <AdminLayout>
-      <div className="max-w-5xl mx-auto px-6 py-8">
-        <h1 className="text-3xl font-bold text-slate-900">Category Management</h1>
-        <p className="text-slate-500 mt-1 mb-6">
-          Manage shop categories and their display images/icons.
-        </p>
+      <div style={{ maxWidth: 1000, margin: '0 auto', padding: '28px 20px 60px' }}>
 
+        {/* Header */}
+        <div style={{ marginBottom: 28 }}>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'clamp(1.4rem,3vw,1.875rem)', letterSpacing: '-0.025em', color: 'var(--text-1)', marginBottom: 4 }}>Categories</h1>
+          <p style={{ fontSize: '0.9rem', color: 'var(--text-3)' }}>Organise your shop into browsable categories</p>
+        </div>
+
+        {/* Error */}
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-600 text-sm">{error}</div>
+          <div style={{ padding: '12px 16px', borderRadius: 10, marginBottom: 16, background: '#FEE2E2', color: '#DC2626', border: '1px solid #FCA5A5', fontSize: '0.875rem' }}>{error}</div>
         )}
 
-        <form onSubmit={handleCreate} className="flex gap-3 mb-6">
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="New category name (e.g. toys)"
-            className="flex-1 px-4 py-2.5 rounded-full bg-slate-100 outline-none focus:ring-2 ring-primary text-sm"
-          />
-          <button
-            type="submit"
-            disabled={creating}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-semibold text-sm transition"
-          >
-            <Plus size={16} />
-            {creating ? 'Adding…' : 'Add Category'}
+        {/* Create form */}
+        <form onSubmit={handleCreate} style={{ display: 'flex', gap: 10, marginBottom: 28 }}>
+          <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="New category name e.g. Electronics…"
+            style={{ flex: 1, padding: '11px 14px', borderRadius: 12, border: '1.5px solid var(--border)', background: 'var(--surface)', fontSize: '0.9375rem', color: 'var(--text-1)', outline: 'none', fontFamily: 'inherit' }} />
+          <button type="submit" disabled={creating}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 20px', borderRadius: 12, background: 'var(--accent)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '0.9375rem', cursor: creating ? 'not-allowed' : 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap', opacity: creating ? 0.7 : 1 }}>
+            <Plus size={16} /> {creating ? 'Adding…' : 'Add Category'}
           </button>
         </form>
 
+        {/* Grid */}
         {loading ? (
-          <p className="text-slate-400">Loading…</p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {categories.map((cat) => (
-              <div key={cat._id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <div className="aspect-video bg-slate-100 relative">
-                  {cat.image ? (
-                    <img src={cat.image} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-300">
-                      <ImageIcon size={28} />
-                    </div>
-                  )}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 18 }}>
+            {[1,2,3,4,5,6].map(i => (
+              <div key={i} style={{ borderRadius: 18, overflow: 'hidden', background: 'var(--surface)', border: '1px solid var(--border)' }}>
+                <Skeleton style={{ height: 140, borderRadius: 0 }} />
+                <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <Skeleton style={{ height: 14, width: '60%', borderRadius: 7 }} />
+                  <Skeleton style={{ height: 34, borderRadius: 10 }} />
                 </div>
-                <div className="p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="font-semibold text-slate-900 capitalize">{cat.name}</span>
-                    <button
-                      onClick={() => handleDelete(cat._id, cat.name)}
-                      className="p-1.5 rounded-full hover:bg-red-50 text-red-500"
-                    >
-                      <Trash2 size={14} />
+              </div>
+            ))}
+          </div>
+        ) : categories.length === 0 ? (
+          <div style={{ padding: '64px 20px', textAlign: 'center', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18 }}>
+            <FolderOpen size={40} style={{ color: 'var(--text-4)', margin: '0 auto 12px', opacity: 0.4 }} />
+            <p style={{ color: 'var(--text-4)', fontSize: '0.9375rem' }}>No categories yet. Add one above.</p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 18 }}>
+            {categories.map(cat => (
+              <div key={cat._id}
+                style={{ borderRadius: 18, overflow: 'hidden', background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'box-shadow 0.15s, transform 0.15s' }}
+                onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 8px 28px rgba(0,0,0,0.1)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+                onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.06)'; e.currentTarget.style.transform = 'none'; }}>
+
+                {/* Cover image */}
+                <div style={{ position: 'relative', height: 140, background: 'var(--surface-3)' }}>
+                  {cat.image
+                    ? <img src={cat.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <ImageIcon size={32} style={{ color: 'var(--text-4)', opacity: 0.4 }} />
+                      </div>
+                  }
+                  {/* Icon badge */}
+                  {cat.icon && (
+                    <img src={cat.icon} alt="" style={{ position: 'absolute', bottom: 10, right: 10, width: 40, height: 40, borderRadius: 10, objectFit: 'contain', background: 'rgba(255,255,255,0.92)', padding: 4, boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }} />
+                  )}
+                  {/* Live count badge */}
+                  <div style={{ position: 'absolute', top: 10, left: 10, padding: '3px 10px', borderRadius: 99, background: 'rgba(0,0,0,0.52)', backdropFilter: 'blur(4px)', color: '#fff', fontSize: '0.75rem', fontWeight: 700 }}>
+                    {cat.productCount ?? 0} products
+                  </div>
+                </div>
+
+                <div style={{ padding: '14px 16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.9375rem', color: 'var(--text-1)', textTransform: 'capitalize' }}>{cat.name}</span>
+                    <button onClick={() => { setConfirmId(cat._id); setConfirmName(cat.name); }}
+                      style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-4)', transition: 'all 0.12s' }}
+                      onMouseEnter={e => { e.currentTarget.style.background = '#FEE2E2'; e.currentTarget.style.borderColor = '#FCA5A5'; e.currentTarget.style.color = '#DC2626'; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-4)'; }}>
+                      <Trash2 size={13} />
                     </button>
                   </div>
 
-                  <div className="flex gap-2">
-                    <label className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-slate-300 cursor-pointer hover:bg-slate-50 text-xs text-slate-500">
-                      <Upload size={13} />
-                      {uploadingId === `${cat._id}-image` ? 'Uploading…' : 'Cover Image'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleAssetUpload(cat._id, 'image', e.target.files[0])}
-                      />
-                    </label>
-                    <label className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-slate-300 cursor-pointer hover:bg-slate-50 text-xs text-slate-500">
-                      <Upload size={13} />
-                      {uploadingId === `${cat._id}-icon` ? 'Uploading…' : 'Icon'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleAssetUpload(cat._id, 'icon', e.target.files[0])}
-                      />
-                    </label>
+                  {/* Upload buttons */}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {[['image', 'Cover Photo'], ['icon', 'Icon']].map(([field, label]) => (
+                      <label key={field}
+                        style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px', borderRadius: 10, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-3)', border: '1.5px dashed var(--border)', transition: 'all 0.12s', fontFamily: 'inherit' }}
+                        onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.background = 'var(--accent-light)'; }}
+                        onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-3)'; e.currentTarget.style.background = 'transparent'; }}>
+                        <Upload size={12} />
+                        {uploadingId === `${cat._id}-${field}` ? 'Uploading…' : label}
+                        <input type="file" accept="image/*" style={{ display: 'none' }}
+                          onChange={e => handleUpload(cat._id, field, e.target.files[0])} />
+                      </label>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -139,6 +136,12 @@ export default function AdminCategories() {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmId)} onClose={() => setConfirmId(null)} onConfirm={handleDelete}
+        title="Delete Category" description={`Delete "${confirmName}"? This cannot be undone.`}
+        confirmLabel="Delete" danger
+      />
     </AdminLayout>
   );
 }

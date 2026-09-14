@@ -1,93 +1,74 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Sparkles } from 'lucide-react';
+import { X, Zap, ArrowRight } from 'lucide-react';
 import { getActivePromotions } from '../api/promotions';
 
-const STORAGE_KEY = 'smartcart_deal_popup_last_shown';
-const SHOW_AFTER_MS = 4000; // wait a few seconds before interrupting the user
-const REPEAT_AFTER_HOURS = 24; // don't nag on every visit
+const KEY = 'smartcart_deal_popup_last_shown';
 
 export default function DealPopup() {
   const [promo, setPromo] = useState(null);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const lastShown = localStorage.getItem(STORAGE_KEY);
-    const hoursSinceLastShown = lastShown
-      ? (Date.now() - Number(lastShown)) / (1000 * 60 * 60)
-      : Infinity;
-
-    if (hoursSinceLastShown < REPEAT_AFTER_HOURS) return; // seen recently, skip
-
-    getActivePromotions().then((data) => {
-      if (data.promotions.length === 0) return; // nothing real to show — don't fabricate a popup
-
-      // pick one at random, so returning users see variety if multiple sales are live
-      const chosen = data.promotions[Math.floor(Math.random() * data.promotions.length)];
+    const last = localStorage.getItem(KEY);
+    if (last && (Date.now() - Number(last)) / 3600000 < 24) return;
+    getActivePromotions().then(d => {
+      if (!d.promotions.length) return;
+      const chosen = d.promotions[Math.floor(Math.random() * d.promotions.length)];
       setPromo(chosen);
-
-      const timer = setTimeout(() => {
-        setVisible(true);
-        localStorage.setItem(STORAGE_KEY, Date.now().toString());
-      }, SHOW_AFTER_MS);
-
-      return () => clearTimeout(timer);
+      const id = setTimeout(() => { setVisible(true); localStorage.setItem(KEY, Date.now().toString()); }, 4500);
+      return () => clearTimeout(id);
     });
   }, []);
 
   if (!promo) return null;
-
-  const discountLabel =
-    promo.discountType === 'percentage' ? `${promo.discountValue}% OFF` : `$${promo.discountValue} OFF`;
+  const discountLabel = promo.discountType === 'percentage' ? `${promo.discountValue}% OFF` : `$${promo.discountValue} OFF`;
   const linkTo = promo.scope === 'category' ? `/shop?category=${promo.category}` : '/shop';
 
   return (
     <AnimatePresence>
       {visible && (
         <motion.div
-          initial={{ opacity: 0, y: 40, scale: 0.95 }}
+          initial={{ opacity: 0, y: 40, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 20, scale: 0.95 }}
-          transition={{ duration: 0.3 }}
-          className="fixed bottom-6 right-6 z-50 w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
-        >
-          <div className="relative h-32">
-            <img
-              src={promo.bannerImage || 'https://loremflickr.com/500/200/sale,shopping'}
-              alt=""
-              className="w-full h-full object-cover"
-            />
-            <button
-              onClick={() => setVisible(false)}
-              className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center transition"
-              aria-label="Close"
-            >
-              <X size={14} />
-            </button>
-            <span className="absolute bottom-2 left-3 bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
-              <Sparkles size={11} />
-              {discountLabel}
+          exit={{ opacity: 0, y: 24, scale: 0.96 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+          className="fixed bottom-5 right-4 sm:right-5 z-50 w-full max-w-sm overflow-hidden rounded-2xl"
+          style={{ background: 'var(--c-surface)', border: '1px solid var(--c-border)', boxShadow: 'var(--shadow-xl)' }}
+          role="dialog" aria-label="Special offer">
+
+          {/* Banner */}
+          <div className="relative h-28">
+            {promo.bannerImage
+              ? <img src={promo.bannerImage} alt="" className="w-full h-full object-cover" />
+              : <div className="w-full h-full" style={{ background: 'linear-gradient(135deg, var(--c-primary-h), var(--c-primary-l))' }} />
+            }
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(26,40,36,0.6), transparent)' }} />
+            <span className="absolute bottom-3 left-4 badge badge-accent flex items-center gap-1">
+              <Zap size={10} fill="currentColor" /> {discountLabel}
             </span>
+            <button onClick={() => setVisible(false)}
+              className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center transition-all"
+              style={{ background: 'rgba(0,0,0,0.45)', color: '#fff' }}
+              onMouseEnter={e => e.currentTarget.style.background = 'rgba(0,0,0,0.65)'}
+              onMouseLeave={e => e.currentTarget.style.background = 'rgba(0,0,0,0.45)'}
+              aria-label="Close">
+              <X size={13} />
+            </button>
           </div>
+
+          {/* Body */}
           <div className="p-4">
-            <h3 className="font-bold text-slate-900">{promo.title}</h3>
-            {promo.description && (
-              <p className="text-sm text-slate-500 mt-1">{promo.description}</p>
-            )}
-            <div className="flex gap-2 mt-4">
-              <Link
-                to={linkTo}
-                onClick={() => setVisible(false)}
-                className="flex-1 text-center py-2.5 rounded-lg bg-primary hover:bg-primary-dark text-white text-sm font-semibold transition"
-              >
-                Shop the Deal
+            <h3 className="font-bold leading-snug mb-1" style={{ color: 'var(--c-text)' }}>{promo.title}</h3>
+            {promo.description && <p className="text-sm leading-relaxed mb-3" style={{ color: 'var(--c-text-3)' }}>{promo.description}</p>}
+            <div className="flex gap-2">
+              <Link to={linkTo} onClick={() => setVisible(false)} className="btn btn-primary flex-1 gap-2 rounded-xl">
+                Shop the Deal <ArrowRight size={13} />
               </Link>
-              <button
-                onClick={() => setVisible(false)}
-                className="px-4 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-600 text-sm font-medium transition"
-              >
-                Dismiss
+              <button onClick={() => setVisible(false)}
+                className="btn btn-ghost px-4 rounded-xl" style={{ border: '1.5px solid var(--c-border)' }}>
+                Later
               </button>
             </div>
           </div>

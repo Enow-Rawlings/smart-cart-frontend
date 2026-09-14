@@ -1,156 +1,175 @@
 import { useState, useEffect, useMemo } from 'react';
+import { ShoppingBag, DollarSign, Clock, TrendingUp, Search } from 'lucide-react';
 import AdminLayout from '../layouts/AdminLayout';
 import { getAllOrders, updateOrderStatus } from '../api/admin';
-import { SkeletonTableRow } from '../components/Skeleton';
+import { SkeletonTableRow } from '../components/ui/Skeleton';
 
+const TABS = ['all', 'pending', 'paid', 'shipped', 'delivered', 'cancelled'];
 
-const STATUS_TABS = ['all', 'pending', 'paid', 'shipped', 'delivered', 'cancelled'];
-
-const STATUS_BADGE = {
-  pending: 'bg-amber-100 text-amber-700',
-  paid: 'bg-blue-100 text-blue-700',
-  shipped: 'bg-indigo-100 text-indigo-700',
-  delivered: 'bg-green-100 text-green-700',
-  cancelled: 'bg-red-100 text-red-700',
+const STATUS = {
+  pending:   { bg: '#FEF3C7', color: '#D97706', dot: '#F59E0B' },
+  paid:      { bg: '#DBEAFE', color: '#2563EB', dot: '#3B82F6' },
+  shipped:   { bg: '#EDE9FE', color: '#7C3AED', dot: '#8B5CF6' },
+  delivered: { bg: '#D1FAE5', color: '#059669', dot: '#10B981' },
+  cancelled: { bg: '#FEE2E2', color: '#DC2626', dot: '#EF4444' },
 };
 
 export default function AdminOrders() {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('all');
-  const [updatingId, setUpdatingId] = useState(null);
-
-  const loadOrders = () => {
-    setLoading(true);
-    getAllOrders()
-      .then((data) => setOrders(data.orders))
-      .finally(() => setLoading(false));
-  };
+  const [orders, setOrders]       = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [tab, setTab]             = useState('all');
+  const [search, setSearch]       = useState('');
+  const [updatingId, setUpdating] = useState(null);
 
   useEffect(() => {
-    loadOrders();
+    setLoading(true);
+    getAllOrders().then(d => setOrders(d.orders)).finally(() => setLoading(false));
   }, []);
 
-  const filteredOrders = useMemo(
-    () => (activeTab === 'all' ? orders : orders.filter((o) => o.status === activeTab)),
-    [orders, activeTab]
-  );
-
-  // real stats, computed from the actual order list we already have
-  const stats = useMemo(() => {
-    const today = new Date().toDateString();
-    const todaysRevenue = orders
-      .filter((o) => new Date(o.createdAt).toDateString() === today && o.status !== 'cancelled')
-      .reduce((sum, o) => sum + o.totalAmount, 0);
-    const pendingCount = orders.filter((o) => o.status === 'pending').length;
-    return { todaysRevenue, pendingCount, totalOrders: orders.length };
-  }, [orders]);
-
-  const handleStatusChange = async (orderId, newStatus) => {
-    setUpdatingId(orderId);
-    try {
-      await updateOrderStatus(orderId, newStatus);
-      setOrders((prev) =>
-        prev.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o))
+  const filtered = useMemo(() => {
+    let list = tab === 'all' ? orders : orders.filter(o => o.status === tab);
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(o =>
+        o._id.toLowerCase().includes(q) ||
+        o.userId?.name?.toLowerCase().includes(q) ||
+        o.userId?.email?.toLowerCase().includes(q)
       );
-    } finally {
-      setUpdatingId(null);
     }
+    return list;
+  }, [orders, tab, search]);
+
+  const stats = useMemo(() => ({
+    total:     orders.length,
+    pending:   orders.filter(o => o.status === 'pending').length,
+    delivered: orders.filter(o => o.status === 'delivered').length,
+    revenue:   orders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.totalAmount, 0),
+  }), [orders]);
+
+  const handleStatus = async (id, status) => {
+    setUpdating(id);
+    try { await updateOrderStatus(id, status); setOrders(prev => prev.map(o => o._id === id ? { ...o, status } : o)); }
+    finally { setUpdating(null); }
   };
+
+  const tabCounts = TABS.reduce((acc, t) => {
+    acc[t] = t === 'all' ? orders.length : orders.filter(o => o.status === t).length;
+    return acc;
+  }, {});
 
   return (
     <AdminLayout>
-      <div className="max-w-6xl mx-auto px-6 py-8">
-        <h1 className="text-3xl font-bold text-slate-900">Order Management</h1>
-        <p className="text-slate-500 mt-1 mb-6">Manage and track customer orders.</p>
+      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 20px 60px' }}>
 
-        {/* Status tabs */}
-        <div className="flex gap-1 bg-slate-100 rounded-full p-1 w-fit mb-6">
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-1.5 rounded-md text-sm font-medium capitalize transition ${
-                activeTab === tab ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {tab}
-            </button>
+        {/* Header */}
+        <div style={{ marginBottom: 28 }}>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'clamp(1.4rem,3vw,1.875rem)', letterSpacing: '-0.025em', color: 'var(--text-1)', marginBottom: 4 }}>Orders</h1>
+          <p style={{ fontSize: '0.9rem', color: 'var(--text-3)' }}>Track and manage customer orders</p>
+        </div>
+
+        {/* Stats */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 14, marginBottom: 28 }}>
+          {[
+            { label: 'Total Revenue', value: `$${stats.revenue.toFixed(2)}`, icon: DollarSign, color: 'var(--accent)', bg: 'var(--accent-light)' },
+            { label: 'Total Orders',  value: stats.total,                    icon: ShoppingBag, color: '#D97706',       bg: '#FEF3C7' },
+            { label: 'Pending',       value: stats.pending,                  icon: Clock,       color: '#DC2626',       bg: '#FEE2E2' },
+            { label: 'Delivered',     value: stats.delivered,                icon: TrendingUp,  color: '#059669',       bg: '#D1FAE5' },
+          ].map(s => (
+            <div key={s.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: '18px 20px', boxShadow: '0 1px 8px rgba(0,0,0,0.05)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-4)' }}>{s.label}</p>
+                <div style={{ width: 34, height: 34, borderRadius: 10, background: s.bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <s.icon size={16} style={{ color: s.color }} />
+                </div>
+              </div>
+              <p style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.625rem', color: 'var(--text-1)', letterSpacing: '-0.025em' }}>{s.value}</p>
+            </div>
           ))}
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          {loading ? (
-  <table className="w-full text-sm">
-    <tbody>
-      {Array.from({ length: 5 }).map((_, i) => <SkeletonTableRow key={i} cols={5} />)}
-    </tbody>
-  </table>
-) : filteredOrders.length === 0 ? (
-            <p className="text-center text-slate-400 py-16">No orders in this category.</p>
-          ) : (
-            <table className="w-full text-sm">
+        {/* Tabs + Search */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 4, padding: '4px', borderRadius: 12, background: 'var(--surface-3)', flexWrap: 'wrap' }}>
+            {TABS.map(t => (
+              <button key={t} onClick={() => setTab(t)}
+                style={{ padding: '7px 14px', borderRadius: 9, border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: '0.8125rem', fontFamily: 'inherit', textTransform: 'capitalize', transition: 'all 0.13s',
+                  background: tab === t ? 'var(--surface)' : 'transparent',
+                  color: tab === t ? 'var(--text-1)' : 'var(--text-4)',
+                  boxShadow: tab === t ? '0 1px 6px rgba(0,0,0,0.08)' : 'none',
+                }}>
+                {t}
+                {tabCounts[t] > 0 && (
+                  <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 99, fontSize: '0.7rem', background: tab === t ? 'var(--accent-light)' : 'transparent', color: tab === t ? 'var(--accent)' : 'var(--text-4)' }}>
+                    {tabCounts[t]}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
+            <Search size={13} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-4)', pointerEvents: 'none' }} />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search orders…"
+              style={{ width: '100%', padding: '9px 12px 9px 33px', borderRadius: 10, border: '1.5px solid var(--border)', background: 'var(--surface)', fontSize: '0.875rem', color: 'var(--text-1)', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }} />
+          </div>
+        </div>
+
+        {/* Table */}
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, boxShadow: '0 1px 12px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
               <thead>
-                <tr className="text-left text-xs text-slate-400 uppercase tracking-wide bg-slate-50">
-                  <th className="px-5 py-3 font-semibold">Order ID</th>
-                  <th className="px-5 py-3 font-semibold">Customer</th>
-                  <th className="px-5 py-3 font-semibold">Date</th>
-                  <th className="px-5 py-3 font-semibold">Total</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
+                <tr style={{ background: 'var(--surface-2)', borderBottom: '1px solid var(--border)' }}>
+                  {['Order', 'Customer', 'Date', 'Items', 'Total', 'Status'].map((h, i) => (
+                    <th key={i} style={{ padding: '13px 16px', textAlign: 'left', fontWeight: 700, fontSize: '0.72rem', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--text-4)', whiteSpace: 'nowrap' }}>{h}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {filteredOrders.map((order) => (
-                  <tr key={order._id} className="border-t border-slate-100">
-                    <td className="px-5 py-3 font-medium text-slate-700">
-                      #{order._id.slice(-6).toUpperCase()}
-                    </td>
-                    <td className="px-5 py-3">
-                      <p className="font-medium text-slate-800">{order.userId?.name || '—'}</p>
-                      <p className="text-xs text-slate-400">{order.userId?.email || ''}</p>
-                    </td>
-                    <td className="px-5 py-3 text-slate-600">
-                      {new Date(order.createdAt).toLocaleDateString('en-US', {
-                        month: 'short', day: 'numeric', year: 'numeric',
-                      })}
-                    </td>
-                    <td className="px-5 py-3 font-semibold text-slate-800">
-                      ${order.totalAmount.toFixed(2)}
-                    </td>
-                    <td className="px-5 py-3">
-                      <select
-                        value={order.status}
-                        disabled={updatingId === order._id}
-                        onChange={(e) => handleStatusChange(order._id, e.target.value)}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold capitalize border-0 outline-none cursor-pointer ${STATUS_BADGE[order.status]}`}
-                      >
-                        {STATUS_TABS.filter((s) => s !== 'all').map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
+                {loading
+                  ? Array.from({ length: 6 }).map((_, i) => <SkeletonTableRow key={i} cols={6} />)
+                  : filtered.length === 0
+                    ? <tr><td colSpan={6}>
+                        <div style={{ padding: '56px 20px', textAlign: 'center' }}>
+                          <ShoppingBag size={36} style={{ color: 'var(--text-4)', margin: '0 auto 12px', opacity: 0.4 }} />
+                          <p style={{ color: 'var(--text-4)' }}>No orders found.</p>
+                        </div>
+                      </td></tr>
+                    : filtered.map(o => {
+                        const s = STATUS[o.status] || STATUS.pending;
+                        return (
+                          <tr key={o._id} style={{ borderBottom: '1px solid var(--border-subtle)', transition: 'background 0.1s' }}
+                            onMouseEnter={e => e.currentTarget.style.background = 'var(--surface-2)'}
+                            onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                            <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--accent)', fontFamily: 'monospace', fontSize: '0.875rem' }}>
+                              #{o._id.slice(-6).toUpperCase()}
+                            </td>
+                            <td style={{ padding: '14px 16px' }}>
+                              <p style={{ fontWeight: 600, color: 'var(--text-1)', fontSize: '0.875rem' }}>{o.userId?.name || '—'}</p>
+                              <p style={{ fontSize: '0.75rem', color: 'var(--text-4)' }}>{o.userId?.email}</p>
+                            </td>
+                            <td style={{ padding: '14px 16px', color: 'var(--text-3)', fontSize: '0.8125rem', whiteSpace: 'nowrap' }}>
+                              {new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                            </td>
+                            <td style={{ padding: '14px 16px', color: 'var(--text-2)' }}>{o.items?.length}</td>
+                            <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--text-1)', fontFamily: 'var(--font-display)', fontSize: '0.9375rem' }}>
+                              ${o.totalAmount.toFixed(2)}
+                            </td>
+                            <td style={{ padding: '14px 16px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <div style={{ width: 7, height: 7, borderRadius: '50%', background: s.dot, flexShrink: 0 }} />
+                                <select value={o.status} disabled={updatingId === o._id}
+                                  onChange={e => handleStatus(o._id, e.target.value)}
+                                  style={{ padding: '4px 8px', borderRadius: 8, border: `1px solid ${s.dot}40`, background: s.bg, color: s.color, fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer', outline: 'none', fontFamily: 'inherit', opacity: updatingId === o._id ? 0.6 : 1 }}>
+                                  {TABS.filter(t => t !== 'all').map(t => <option key={t} value={t}>{t}</option>)}
+                                </select>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                }
               </tbody>
             </table>
-          )}
-        </div>
-
-        {/* Real stats from actual order data */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
-          <div className="bg-white rounded-xl border border-slate-200 p-5">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Today's Revenue</p>
-            <p className="text-2xl font-bold text-slate-900 mt-1">${stats.todaysRevenue.toFixed(2)}</p>
-          </div>
-          <div className="bg-white rounded-xl border border-l-4 border-amber-400 border-slate-200 p-5">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Pending Orders</p>
-            <p className="text-2xl font-bold text-slate-900 mt-1">{stats.pendingCount}</p>
-          </div>
-          <div className="bg-blue-600 rounded-xl p-5 text-white">
-            <p className="text-xs font-semibold uppercase tracking-wide opacity-80">Total Orders</p>
-            <p className="text-2xl font-bold mt-1">{stats.totalOrders}</p>
           </div>
         </div>
       </div>

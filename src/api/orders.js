@@ -1,7 +1,7 @@
 import apiClient from './client';
 
-export const checkout = async () => {
-  const res = await apiClient.post('/orders/checkout');
+export const checkout = async ({ shippingAddress, orderNotes } = {}) => {
+  const res = await apiClient.post('/orders/checkout', { shippingAddress, orderNotes });
   return res.data;
 };
 
